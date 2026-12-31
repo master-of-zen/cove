@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export B=$(realpath -e "$(dirname "$0")/../../.atlas")
+test -d "$B/private" && test -d "$B/../TTRPG" || exit 1
+export CARGO_TARGET_DIR="$B/target" CARGO_HOME="$B/cargo" TMPDIR="$B/tmp" XDG_CACHE_HOME="$B/cache" BUN_INSTALL_CACHE_DIR="$B/bun" PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
+cd "$B/../cove"
+exec "$@"

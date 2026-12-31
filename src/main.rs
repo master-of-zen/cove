@@ -64,6 +64,7 @@ fn db() -> anyhow::Result<Connection> {
 struct Inner {
     sessions: HashMap<String, (bool, Instant)>,
     attempts: Vec<Instant>,
+    tickets: HashMap<String, (String, i64, Instant)>,
 }
 #[derive(Clone)]
 struct App {
@@ -154,7 +155,8 @@ async fn rotate(State(a): State<App>, Json(v): Json<V>) -> Reply {
         .await
         .map_err(err)?;
     fs::write(path.with_extension("new"), h).map_err(err)?;
-    fs::rename(path.with_extension("new"), path).map_err(err)?;
+    fs::rename(path.with_extension("new"), &path).map_err(err)?;
+    let _ = fs::remove_file(path.with_extension("txt"));
     a.inner.lock().unwrap().sessions.retain(|_, x| x.0 != admin);
     ok(json!({"ok":true}))
 }
@@ -233,7 +235,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/status", get(status))
         .route_layer(middleware::from_fn_with_state(a.clone(), auth))
         .route("/login", post(signin));
-    let router=Router::new().nest("/api",api).fallback_service(ServeDir::new(b.join("public")))
+    let router=Router::new().nest("/api",api).route("/download/{ticket}",get(api::download)).fallback_service(ServeDir::new(b.join("public")))
 .layer(DefaultBodyLimit::max(4*1024*1024))
 .layer(middleware::from_fn(|r:Request,next:Next|async move{let mut res=next.run(r).await;
 for (k,v) in [("cache-control","private, no-store"),("referrer-policy","no-referrer"),("x-content-type-options","nosniff"),("x-frame-options","DENY"),("content-security-policy","default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob:")]{res.headers_mut().insert(k,v.parse().unwrap());}res}))

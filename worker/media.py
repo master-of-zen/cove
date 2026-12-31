@@ -57,8 +57,27 @@ def photo(r,p):
 def make(r,kind,page=1):
  p=extract(r);e=r['ext']
  if kind=='file':return p
+ if kind=='document':
+  out=CACHE/(key(r)+'_doc.json')
+  if out.exists():return out
+  if e=='pdf':
+   meta=isolated(p,['pdfinfo','/input']).decode(errors='replace')
+   v=dict(pages=int(re.search(r'Pages:\s+(\d+)',meta)[1]),description=meta[:1600])
+  elif e in ('docx','xlsx','epub','odt'):
+   import xml.etree.ElementTree as ET
+   with zipfile.ZipFile(p) as z:
+    body=''
+    for m in z.infolist():
+     if m.file_size>4000000 or not (m.filename in ('word/document.xml','xl/sharedStrings.xml','content.xml') or m.filename.endswith('.xhtml')):continue
+     body+=' '.join(ET.fromstring(z.read(m)).itertext())
+     if len(body)>90000:break
+    v=dict(description=body[:90000])
+  elif e in books:
+   with p.open('rb') as f:v=dict(description=f.read(90000).decode(errors='replace'))
+  else:raise ValueError()
+  atomic(out,lambda tmp:tmp.write_text(json.dumps(v)));return out
  if kind=='media':
-  if e not in audio|video|{'pdf','glb','obj','stl','ply','txt','md','csv','gif','webp','png','jpg','jpeg'}:raise ValueError()
+  if e not in audio|video|{'pdf','glb','3mf','gltf','obj','stl','ply','txt','md','csv','gif','webp','png','jpg','jpeg'}:raise ValueError()
   return p
  out=CACHE/(key(r)+'_'+kind+str(page)+('.json' if kind in ('scene','wave') else '.webp'))
  if out.is_file():return out
@@ -85,6 +104,19 @@ def make(r,kind,page=1):
   else:raise ValueError()
   im.thumbnail((n,n));im.save(tmp,'WEBP',quality=86,method=2)
  atomic(out,generate);return out
+def bundle(ids):
+ if len(ids)>120 or not ids:raise ValueError()
+ rows=[item(i) for i in ids]
+ size=sum(r['size'] for r in rows)
+ if size>2**30 or shutil.disk_usage(B).free<2*size+5*1024**3:raise ValueError('Bundle limit')
+ import secrets
+ out=CACHE/(secrets.token_hex(24)+'.zip')
+ def build(tmp):
+  with zipfile.ZipFile(tmp,'w',zipfile.ZIP_STORED) as z:
+   for r in rows:z.write(extract(r),str(r['id'])+'-'+Path(r['name']).name)
+ atomic(out,build);return out
+if __name__=='__main__' and sys.argv[1]=='bundle':
+ print(json.dumps(dict(path=str(bundle(json.load(sys.stdin))),name='Cove.zip')));sys.exit()
 if __name__=='__main__':
  kind,i,n=sys.argv[1:];r=item(int(i))
  print(json.dumps(dict(path=str(make(r,kind,max(1,int(n)))),name=Path(r['name']).name)))

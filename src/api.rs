@@ -342,7 +342,7 @@ async fn asset(
 ) -> Reply {
     if !matches!(
         kind.as_str(),
-        "file" | "thumb" | "preview" | "media" | "page" | "scene" | "wave"
+        "file" | "thumb" | "preview" | "media" | "page" | "scene" | "wave" | "document"
     ) {
         return Err(BAD);
     }
@@ -416,8 +416,53 @@ async fn save(axum::Extension(admin): axum::Extension<bool>, Json(v): Json<V>) -
     t.commit().map_err(err)?;
     ok(json!({"ok":true}))
 }
+async fn ticket(State(a): State<App>, Path(id): Path<i64>, r: Request) -> Reply {
+    let mut m = a.inner.lock().unwrap();
+    m.tickets.retain(|_, v| v.2.elapsed().as_secs() < 45);
+    if m.tickets.len() > 100 {
+        return Err(BUSY);
+    }
+    let k = random();
+    m.tickets.insert(k.clone(), (token(&r), id, Instant::now()));
+    ok(json!({"url":format!("/download/{k}")}))
+}
+pub async fn download(State(a): State<App>, Path(ticket): Path<String>, r: Request) -> Reply {
+    let id = {
+        let mut m = a.inner.lock().unwrap();
+        let (s, id, at) = m.tickets.remove(&ticket).ok_or(NO)?;
+        if at.elapsed().as_secs() >= 45
+            || !m
+                .sessions
+                .get(&s)
+                .is_some_and(|v| v.1.elapsed().as_secs() < 43200)
+        {
+            return Err(NO);
+        }
+        id
+    };
+    asset(State(a), Path(("file".into(), id)), Query(Params::new()), r).await
+}
+async fn bundle(State(a): State<App>, Json(ids): Json<Vec<i64>>) -> Reply {
+    let _p = a.work.acquire().await.map_err(err)?;
+    let data = worker(
+        "media",
+        &["bundle".into()],
+        Some(json!(ids).to_string().into_bytes()),
+    )
+    .await?;
+    let v: V = serde_json::from_slice(&data).map_err(err)?;
+    let path = PathBuf::from(v["path"].as_str().ok_or(GONE)?);
+    if path.parent() != Some(base().join("cache").as_path()) {
+        return Err(GONE);
+    }
+    let out = serve(path.clone(), Request::new(Body::empty()), true).await;
+    let _ = fs::remove_file(path);
+    out
+}
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/ticket/{id}", post(ticket))
+        .route("/bundle", post(bundle))
         .route("/read/{name}", get(read))
         .route("/admin/save", post(save))
         .route("/asset/{kind}/{id}", get(asset))

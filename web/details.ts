@@ -3,7 +3,7 @@ const sourceLink=o=>/^https?:\/\//i.test(o.url)?'<a rel="noreferrer" target="_bl
 let clickTimer,serial=0,cleanup=()=>{}
 function metadata(i){
  return facts({Creator:i.who,Collection:i.pack,Category:i.kind,Format:i.ext.toUpperCase(),Size:bytes(i.size),Cove:i.path,Member:i.member>=0?i.name:'',...i.edited})+
- '<div class="row">'+btn('related','Same collection')+btn('variants','Variants')+btn('formats','Other formats')+btn('nearest','Similar images')+(i.member>=0?btn('contents','Inside archive'):'')+'</div>'+
+ '<div class="row">'+btn('related','Same collection')+btn('packZip','Collection ZIP')+btn('variants','Variants')+btn('formats','Other formats')+btn('nearest','Similar images')+(i.member>=0?btn('contents','Inside archive'):'')+'</div>'+
  (i.issue?'<p>'+E(i.issue)+'</p>':'')+i.offers.map(({info:o})=>'<hr>'+sourceLink(o)+facts({Source:o.title,Licence:o.keep,Access:o.method,System:o.system,Language:o.language,Genre:o.genre})).join('')+'<details><summary>Original SHA-256</summary>'+E(i.hash)+'</details>'
 }
 const starLabel=i=>prefs.stars.includes(i.id)?'★ Favourite':'☆ Favourite'

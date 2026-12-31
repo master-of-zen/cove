@@ -35,6 +35,36 @@ fn list(c: &Connection, sql: &str, args: &[String]) -> anyhow::Result<Vec<V>> {
     }
     Ok(out)
 }
+// Map posts use the first matching rendition. Other members are available
+// in the viewer even if they do not match the current filter (e.g. grid).
+fn map_posts(p: &Params) -> bool {
+    matches!(text(p, "mode"), "mapsets" | "variants")
+        && text(p, "variant").is_empty()
+        && text(p, "group").is_empty()
+}
+
+fn variations(c: &Connection, id: i64) -> anyhow::Result<Vec<V>> {
+    list(
+        c,
+        &format!(
+            "select i.id,i.ext,i.size,i.title,m.label,m.title post,m.family
+        from mapsets m join items i on i.id=m.id join files f on f.id=i.fid
+        where f.state='live' and (i.kind='Maps' or i.kind glob 'Maps/*')
+        and m.family=(select family from mapsets where id={id}) order by m.position"
+        ),
+        &[],
+    )
+}
+
+// Discover still lists publisher packs. Only standalone map listings with
+// exactly one active item may be folded into one map post.
+const DISCOVER_SETS: &str = "offers o left join (
+    select i.offer, m.family, m.position, i.id cover from mapsets m
+    cross join items i on i.id=m.id join files f on f.id=i.fid
+    where f.state='live' and i.member=-1 and (i.kind='Maps' or i.kind glob 'Maps/*')
+    and json_extract((select info from offers where id=i.offer),'$.channel')='Publisher'
+) render on render.offer=o.id";
+
 // Compute type counts in the same edition and search scope as the results.
 // Only the type selection is omitted so visitors can switch type in one click.
 fn map_filter(
@@ -64,13 +94,31 @@ fn map_filter(
             args.push(text(p, field).to_string());
         }
     }
-    let counts = list(
-        c,
-        &format!(
-            "select j.value tag,count(*) n from (select {alias}.id from {source} {alias} where {clause}{group}) hits join {table} m on hits.id=m.id, json_each(m.labels) j group by j.value"
-        ),
-        args,
-    )?;
+    let counts = if discover && map_posts(p) {
+        list(
+            c,
+            &format!(
+                "select j.value tag,count(distinct coalesce(render.family,o.id)) n from {DISCOVER_SETS} join mapoffer m on m.id=o.id,json_each(m.labels) j where {clause} group by j.value"
+            ),
+            args,
+        )?
+    } else if !discover && map_posts(p) {
+        list(
+            c,
+            &format!(
+                "select j.value tag,count(distinct coalesce(s.family,i.id)) n from items i join mapitem m on m.id=i.id left join mapsets s on s.id=i.id, json_each(m.labels) j where {clause} group by j.value"
+            ),
+            args,
+        )?
+    } else {
+        list(
+            c,
+            &format!(
+                "select j.value tag,count(*) n from (select {alias}.id from {source} {alias} where {clause}{group}) hits join {table} m on hits.id=m.id, json_each(m.labels) j group by j.value"
+            ),
+            args,
+        )?
+    };
     if !text(p, "maptype").is_empty() {
         clause.push_str(&format!(
             " and {alias}.id in (select m.id from {table} m,json_each(m.labels) j where j.value=?)"
@@ -129,6 +177,35 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             sql.push_str(&format!(" and {cnt}{op}"))
         }
         let facets = map_filter(c, p, true, &mut sql, &mut args, "")?;
+        if !facets.is_null() && map_posts(p) {
+            let from =
+                format!("from {DISCOVER_SETS} where {sql} group by coalesce(render.family,o.id)");
+            let total: i64 = c.query_row(
+                &format!("select count(*) from (select 1 {from})"),
+                params_from_iter(&args),
+                |r| r.get(0),
+            )?;
+            let mut rows = list(
+                c,
+                &format!(
+                    "select info,{cnt} saved,render.cover mapId,min(render.position) priority {from} order by saved desc,creator collate nocase,o.id limit {limit} offset {offset}"
+                ),
+                &args,
+            )?;
+            for row in &mut rows {
+                if let Some(id) = row["mapId"].as_i64() {
+                    let set = variations(c, id)?;
+                    if set.len() > 1 {
+                        row["post"] = set[0]["post"].clone();
+                        row["variationCount"] = json!(set.len());
+                        row["info"]["cover"] = json!(id);
+                    } else {
+                        row["mapId"] = V::Null;
+                    }
+                }
+            }
+            return Ok(json!({"total":total,"items":rows,"facets":facets}));
+        }
         let total: i64 = c.query_row(
             &format!("select count(*) from offers o where {sql}"),
             params_from_iter(&args),
@@ -281,11 +358,25 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         "equivalent" => {
             " group by coalesce((select iid from checks where other=i.id and match=1 limit 1),i.id)"
         }
-        "variants" => " group by i.variant",
+        "variants" => {
+            " group by case when i.kind='Maps' or i.kind glob 'Maps/*' then i.id else i.variant end"
+        }
         _ => "",
     };
     let mut clause = cond.join(" and ");
     let facets = map_filter(c, p, false, &mut clause, &mut args, group)?;
+    let posts = map_posts(p);
+    if posts {
+        // Rank only matching set members, before pagination. Never choose a
+        // withdrawn or filtered-out cover. Unrelated files pass through.
+        clause = format!(
+            "({clause}) and i.id not in (select id from (
+            select i.id,row_number() over(partition by m.family order by m.position) pos
+            from mapsets m cross join items i on i.id=m.id
+            where (i.kind='Maps' or i.kind glob 'Maps/*') and {clause}) where pos>1)"
+        );
+        args.extend_from_within(..);
+    }
     let from = format!("from {join} where {clause}{group}");
     let sql = if group.is_empty() {
         format!("select count(*) {from}")
@@ -298,13 +389,27 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     } else {
         "count(*) as copies"
     };
-    let rows = list(
+    let mut rows = list(
         c,
         &format!(
             "select i.id,i.title,i.name,i.kind,i.size,i.who,i.fid,i.member,i.ext,i.attr,i.edited,i.pack,i.grp,i.variant,i.offer,(select path from files where id=i.fid) path,{columns} {from} order by {order} limit {limit} offset {offset}"
         ),
         &args,
     )?;
+    if posts {
+        for row in &mut rows {
+            if row["kind"]
+                .as_str()
+                .is_some_and(|k| k == "Maps" || k.starts_with("Maps/"))
+            {
+                let set = variations(c, row["id"].as_i64().unwrap())?;
+                if set.len() > 1 {
+                    row["variationCount"] = json!(set.len());
+                    row["post"] = set[0]["post"].clone();
+                }
+            }
+        }
+    }
     Ok(json!({"items":rows,"total":total,"facets":facets}))
 }
 pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
@@ -322,6 +427,11 @@ pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyh
                     .as_str()
                     .is_some_and(|x| x == "Maps" || x.starts_with("Maps/"))
                 {
+                    let set = variations(c, id)?;
+                    if set.len() > 1 {
+                        r["post"] = set[0]["post"].clone();
+                        r["variations"] = json!(set);
+                    }
                     r["mapLabels"] = json!(list(
                         c,
                         &format!(
@@ -643,6 +753,8 @@ mod tests {
             insert into pages values(2,1,'sword');
             create table mapoffer(id text primary key,labels text);
             insert into mapoffer values('first','["battle","city"]');
+            create table mapsets(id integer primary key,family,title,label,position);
+            insert into mapsets values(1,'castle','Castle','Day',0),(3,'castle','Castle','Hidden',2);
             create table mapitem(id integer primary key,labels text);
             insert into mapitem values(1,'["battle","city","grid","water"]'),(3,'["city"]');
             create table offers(id,creator,info);
@@ -693,6 +805,26 @@ mod tests {
             0
         );
     }
+    #[test]
+    fn map_posts_rank_matching_files_without_leaking_withdrawn_members() {
+        let db = fixture();
+        db.execute_batch("insert into items select 4,1,2,'night.png','Night',kind,ext,size,who,pack,offer,grp,variant,edited,attr,stamp from items where id=1;
+        insert into mapsets values(4,'castle','Castle','Night',1);
+        insert into mapitem values(4,'[\"battle\",\"gridless\"]');").unwrap();
+        let mut p = Params::from([
+            ("mode".into(), "mapsets".into()),
+            ("maps".into(), "1".into()),
+        ]);
+        let a = search(&db, &p).unwrap();
+        assert_eq!(a["total"], 1);
+        assert_eq!(a["items"][0]["id"], 1);
+        assert_eq!(a["items"][0]["variationCount"], 2);
+        assert_eq!(a["facets"][0], json!({"tag":"battle","n":1}));
+        p.insert("grid".into(), "gridless".into());
+        assert_eq!(search(&db, &p).unwrap()["items"][0]["id"], 4);
+        assert_eq!(variations(&db, 4).unwrap().len(), 2);
+    }
+
     #[test]
     fn alternate_offer_and_ranked_ids() {
         let r = find(&[("offer", "other"), ("ids", "2,3,1")]);

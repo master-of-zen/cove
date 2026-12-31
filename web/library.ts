@@ -184,6 +184,14 @@ function replace(el, s) {
   el.innerHTML = s;
   for (const im of $$("img[data-src]", el)) lazy.observe(im);
 }
+function setBadge(count) {
+  if (!count || count < 2) return "";
+  return (
+    '<span class="set-badge"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Variations <b>' +
+    fmt(count) +
+    "</b></span>"
+  );
+}
 function pic(i) {
   const src = i.info
     ? i.info.cover
@@ -221,13 +229,16 @@ function tile(i, line = false) {
     '<button class="' +
     (line ? "line" : "tile") +
     '" data-a="' +
-    (o ? "offer" : "item") +
+    (o && !i.mapId ? "offer" : "item") +
     '" data-v="' +
-    E(o?.id || i.id) +
+    E(i.mapId || o?.id || i.id) +
     '">' +
+    '<span class="tile-image">' +
     pic(i) +
+    setBadge(i.variationCount) +
+    "</span>" +
     "<span><strong>" +
-    E(o?.title || i.title) +
+    E(i.post || o?.title || i.title) +
     "</strong><small>" +
     E(
       o
@@ -534,11 +545,12 @@ function browseBar(mapMode = false) {
         select(
           "mode",
           {
-            "": "All files",
+            mapsets: "Group map variations",
+            files: "All files",
             equivalent: "Formats together",
             variants: "Group variants",
           },
-          state.mode,
+          state.mode || "mapsets",
         ) +
         select(
           "sort",
@@ -598,14 +610,14 @@ async function home() {
       q: prefs.interest || (token ? "fantasy" : "D&D"),
       limit: 3,
     }),
-    read(
-      "find",
-      prefs.recent.length
+    read("find", {
+      mode: "mapsets",
+      ...(prefs.recent.length
         ? { ids: prefs.recent.slice(0, 3).join(",") }
         : token
           ? { kind: "Maps", originals: 1, limit: 3, sort: "name" }
-          : { kind: "Maps", limit: 3, ids: "301487,301098,301495" },
-    ),
+          : { kind: "Maps", limit: 3, ids: "301487,301098,301495" }),
+    }),
   ]);
   const col = (name, list, page) =>
     "<section>" +
@@ -649,7 +661,8 @@ function table(arr) {
       .map(
         (i) =>
           "<tr><td>" +
-          btn("item", i.title, i.id) +
+          setBadge(i.variationCount) +
+          btn("item", i.post || i.title, i.id) +
           "</td><td>" +
           E(i.who) +
           "</td><td>" +
@@ -679,7 +692,18 @@ async function render() {
   try {
     if (page === "Admin" && admin && !term) return paint(await dashboard());
     if (page === "Home" && !term) return paint(await home());
-    if (page === "Details" && !term) return paint(await details(s.id));
+    if (page === "Details" && !term) {
+      const content = await details(s.id);
+      if (tick !== generation) return;
+      paint(content);
+      const selected = $('.rendition[aria-pressed="true"]', main);
+      if (selected)
+        selected.parentElement.scrollLeft =
+          selected.offsetLeft -
+          selected.parentElement.clientWidth / 2 +
+          selected.offsetWidth / 2;
+      return;
+    }
     if (page === "Categories" && !term)
       return paint(
         heading("Categories") +
@@ -741,7 +765,7 @@ async function render() {
       page !== "Favourites" &&
       page !== "Recent"
     )
-      s.mode = prefs.mode || "";
+      s.mode = prefs.mode || "mapsets";
     const params: any = {
       ...s,
       scope: disc ? "discover" : "local",
@@ -753,7 +777,8 @@ async function render() {
       params.ids = (page === "Recent" ? prefs.recent : prefs.stars).join(",");
     if (s.ids) params.ids = s.ids;
     if (s.originals) params.originals = 1;
-    if (s.mode && s.group) delete params.mode;
+    if (s.group || s.variant) params.mode = "files";
+    else if (!disc && !params.mode) params.mode = "mapsets";
     if (
       (disc || page === "Library" || page === "Maps") &&
       /^(?:maps?|мапи|карти)$/i.test(term.trim())
@@ -761,14 +786,21 @@ async function render() {
       params.maps = 1;
       params.q = "";
     }
+    if (disc && params.maps) params.mode = "mapsets";
     const title = s.label || (disc && params.maps ? "Discover maps" : page);
     const alt = disc ? "Library" : "Discover";
     const other = term
-      ? read("find", { q: term, scope: disc ? "local" : "discover", limit: 3 })
+      ? read("find", {
+          q: term,
+          scope: disc ? "local" : "discover",
+          maps: params.maps,
+          mode: "mapsets",
+          limit: 3,
+        })
       : null;
     const global =
       term && (kind || s.folder || s.pack || s.fid)
-        ? read("find", { q: term, limit: 1 })
+        ? read("find", { q: term, mode: params.mode, limit: 1 })
         : null;
     let result = await read("find", params);
     if (tick !== generation) return;
@@ -907,7 +939,15 @@ const act: any = {
     go(state.page);
   },
   offset: (v) => go({ ...state, offset: v }),
-  widen: (v) => go({ page: v, q: q.value }),
+  widen: (v) =>
+    go({
+      page: v,
+      q: q.value,
+      maps:
+        v === "Discover" && (state.page === "Maps" || state.maps)
+          ? 1
+          : undefined,
+    }),
   folder: (v) =>
     go({ page: "Library", folder: folderPaths[v], label: folderPaths[v] }),
   pack: (v) =>
@@ -968,7 +1008,8 @@ function custom() {
       E(prefs.interest || "fantasy") +
       '"></label><label>Default grouping<select id=prefMode>' +
       [
-        ["", "All entries"],
+        ["mapsets", "Group map variations"],
+        ["files", "All entries"],
         ["equivalent", "Equivalent formats"],
         ["variants", "Variants"],
       ]
@@ -977,7 +1018,7 @@ function custom() {
             '<option value="' +
             v +
             '" ' +
-            (prefs.mode === v ? "selected" : "") +
+            ((prefs.mode || "mapsets") === v ? "selected" : "") +
             ">" +
             l +
             "</option>",
@@ -1142,7 +1183,9 @@ document.onkeydown = (e) => {
   if (pop.open && !dialog.open) {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      act.step(e.key === "ArrowLeft" ? -1 : 1);
+      const delta = e.key === "ArrowLeft" ? -1 : 1;
+      if (e.target.closest(".variation-strip")) moveVariation(delta);
+      else act.step(delta);
     }
     return;
   }

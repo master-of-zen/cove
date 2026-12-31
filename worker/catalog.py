@@ -519,6 +519,8 @@ def scan(limit=None):
     from map_tags import refresh
 
     refresh(c)
+    import map_sets
+    map_sets.refresh(c)
     job(
         "index",
         "ready",

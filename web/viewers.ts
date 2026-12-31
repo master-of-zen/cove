@@ -6,12 +6,12 @@ function saveUrl(url, name = "") {
   if (url.startsWith("blob:"))
     setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-async function downloadZip(ids) {
+async function downloadZip(ids, filename = "Cove.zip") {
   if (!ids.length || ids.length > 120) throw Error("Select up to 120 files");
   toast("Preparing ZIP on the NAS…");
   saveUrl(
     URL.createObjectURL(await (await req("bundle", ids, true)).blob()),
-    "Cove.zip",
+    filename,
   );
 }
 Object.assign(act, {
@@ -19,6 +19,41 @@ Object.assign(act, {
     saveUrl(
       token ? (await req("ticket/" + id, {})).url : "/open/asset/file/" + id,
     ),
+  allVariations: async (id, el) => {
+    const map = active;
+    if (map?.id !== Number(id) || !map.variations) return;
+    el.disabled = true;
+    const text = el.textContent;
+    try {
+      const files = map.variations;
+      const parts = [[]];
+      let size = 0;
+      for (const file of files) {
+        if (file.size > 2 ** 30)
+          throw Error(
+            "This file exceeds the 1 GiB ZIP limit. Download it individually.",
+          );
+        if (size + file.size > 2 ** 30 || parts.at(-1).length >= 120) {
+          size = 0;
+          parts.push([]);
+        }
+        parts.at(-1).push(file.id);
+        size += file.size;
+      }
+      const name = (map.post || "Map")
+        .replace(/[^\p{L}\p{N} _-]/gu, "")
+        .slice(0, 90);
+      for (const [index, part] of parts.entries()) {
+        const n =
+          parts.length > 1 ? " " + (index + 1) + " of " + parts.length : "";
+        el.textContent = "Preparing ZIP" + n + "…";
+        await downloadZip(part, name + " - Variations" + n + ".zip");
+      }
+    } finally {
+      el.disabled = false;
+      el.textContent = text;
+    }
+  },
   bundle: async () => {
     if (rows.reduce((a, i) => a + i.size, 0) > 1073741824)
       throw Error(
@@ -155,7 +190,9 @@ async function preview(i, el, t) {
       tag +
       "><label><input type=checkbox> Loop</label><small> Playback depends on browser codec support.</small>";
     const m = $(tag, el);
-    m.src = await blob(path("media"));
+    const media = await blob(path("media"));
+    if (t !== serial) return URL.revokeObjectURL(media);
+    m.src = media;
     $("input", el).onchange = (e) => (m.loop = e.target.checked);
     if (!video) {
       const vals = await req(path("wave"));
@@ -189,8 +226,12 @@ async function preview(i, el, t) {
     z = $("#z", el),
     cols = $("#cols", el),
     ol = $("#overlay", el);
+  $("#compare", el).hidden = !!i.mapLabels;
+  image.classList.add("decoding");
   image.src = src;
   await image.decode();
+  image.classList.remove("decoding");
+  if (t !== serial) return;
   $("#dims", el).textContent =
     image.naturalWidth +
     " × " +
@@ -243,6 +284,12 @@ async function preview(i, el, t) {
         z.value) /
       100;
     art.style.width = w + "px";
+    art.style.top =
+      Math.max(
+        0,
+        (view.clientHeight - (w * image.naturalHeight) / image.naturalWidth) /
+          2,
+      ) + "px";
     if (+z.value > 130) tiles();
     ol.style.backgroundSize =
       w / Math.max(1, +cols.value) +

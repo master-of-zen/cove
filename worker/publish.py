@@ -333,6 +333,8 @@ def build():
     from map_tags import refresh
 
     refresh(db)
+    import map_sets
+    map_sets.refresh(db)
     # A thumbnail depends on the exact original and member, never on private
     # annotations. Reuse only thumbnails already in the previous public edition.
     old = (OUT / "current").resolve()

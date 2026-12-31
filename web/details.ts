@@ -31,16 +31,20 @@ function publisherDownload(o, item = null) {
   if (url.protocol !== "https:" || url.username || url.password) return "";
   const itch = url.hostname.endsWith(".itch.io");
   const pdf = /\.pdf$/i.test(url.pathname);
-  const label = o.review?.badge === "Purchase required" ? "Check current price" : pdf
-    ? "Download publisher PDF"
-    : itch
-      ? "Download from itch.io"
-      : "Publisher download page";
+  const label =
+    o.review?.badge === "Purchase required"
+      ? "Check current price"
+      : pdf
+        ? "Download publisher PDF"
+        : itch
+          ? "Download from itch.io"
+          : "Publisher download page";
   const file = o.downloadName || item?.path?.split("/").pop();
   const hint = pdf
     ? ""
     : [
-        o.review?.badge || (itch ? "Use the free download option on itch.io." : ""),
+        o.review?.badge ||
+          (itch ? "Use the free download option on itch.io." : ""),
         file ? (item?.member >= 0 ? "Included in " : "Look for ") + file : "",
       ]
         .filter(Boolean)
@@ -76,8 +80,8 @@ function rights(a) {
     ((a.licence || a.keep) === "Public domain"
       ? "Publisher declares public domain"
       : (a.licence || a.keep).startsWith("CC0")
-      ? "Public domain dedication"
-      : "Credit required") +
+        ? "Public domain dedication"
+        : "Credit required") +
     "</small>" +
     (a.notice
       ? "<details><summary>Attribution notice</summary>" +
@@ -109,7 +113,7 @@ function metadata(i) {
       ? btn("packMaps", "Maps in collection")
       : "") +
     btn("packZip", "Collection ZIP") +
-    btn("variants", "Variants") +
+    (i.mapLabels ? "" : btn("variants", "Variants")) +
     btn("formats", "Other formats") +
     (token ? btn("nearest", "Similar images") : "") +
     (i.member >= 0 ? btn("contents", "Inside archive") : "") +
@@ -137,10 +141,70 @@ function metadata(i) {
 }
 const starLabel = (i) =>
   prefs.stars.includes(i.id) ? "★ Favourite" : "☆ Favourite";
+function variationStrip(i) {
+  if (!i.variations) return "";
+  const pos = i.variations.findIndex((v) => v.id === i.id);
+  return (
+    '<section class="variation-panel" aria-label="Map variations">' +
+    '<div class="variation-head">' +
+    setBadge(i.variations.length) +
+    '<span aria-live="polite">' +
+    E(i.variations[pos].label) +
+    "</span>" +
+    '<span class="position">' +
+    (pos + 1) +
+    " / " +
+    i.variations.length +
+    "</span>" +
+    '<button aria-label="Previous variation" data-a="variationStep" data-v="-1">‹</button>' +
+    '<button aria-label="Next variation" data-a="variationStep" data-v="1">›</button></div>' +
+    '<div class="variation-strip" role="group" aria-label="Choose a variation">' +
+    i.variations
+      .map(
+        (v) =>
+          '<button class="rendition" data-a="variation" data-v="' +
+          v.id +
+          '" aria-pressed="' +
+          (v.id === i.id) +
+          '" title="' +
+          E(v.title + " · " + v.ext.toUpperCase() + " · " + bytes(v.size)) +
+          '" aria-label="' +
+          E(v.label) +
+          '">' +
+          pic(v) +
+          "<span>" +
+          E(v.label) +
+          "</span></button>",
+      )
+      .join("") +
+    "</div></section>"
+  );
+}
+function moveVariation(delta) {
+  const set = active?.variations;
+  if (!set) return;
+  const index = set.findIndex((v) => v.id === active.id);
+  return act.variation(
+    set[(index + Number(delta) + set.length) % set.length].id,
+  );
+}
 function actions(i) {
   return (
     '<div class="row">' +
-    btn("download", "Download from Atlas", i.id, "gold") +
+    btn(
+      "download",
+      i.variations ? "Download this map" : "Download from Atlas",
+      i.id,
+      "gold",
+    ) +
+    (i.variations
+      ? btn(
+          "allVariations",
+          "Download all variations (" + i.variations.length + ")",
+          i.id,
+          "set-download",
+        ) + '</div><div class="row">'
+      : "") +
     [...new Set(i.offers.map(({ info }) => publisherDownload(info, i)))].join(
       "",
     ) +
@@ -152,14 +216,26 @@ function actions(i) {
     "</div>"
   );
 }
+let detailItem;
 async function details(id) {
   const i = await read("item", { id });
   if (!i) throw Error("Item unavailable");
-  active = i;
+  detailItem = active = i;
   return (
-    heading(i.title, btn("back", "‹ Back")) +
+    heading(i.post || i.title, btn("back", "‹ Back")) +
     '<div class="columns"><section>' +
-    tile(i) +
+    (i.variations
+      ? '<button class="post-preview" data-a="expand" data-v="' +
+        i.id +
+        '" aria-label="Open map full screen"><span>' +
+        E(i.title) +
+        '</span><img hidden data-src="asset/preview/' +
+        i.id +
+        '" alt="' +
+        E(i.title) +
+        '"></button>'
+      : tile(i)) +
+    variationStrip(i) +
     btn("expand", "Open full screen", id) +
     "</section><section>" +
     rights(i.attr) +
@@ -168,8 +244,13 @@ async function details(id) {
     "</section></div>"
   );
 }
-async function openItem(id, full = false) {
+async function openItem(id, full = false, switching = false) {
+  const strip = $(".variation-strip", pop);
+  const scroll = switching && strip ? strip.scrollLeft : 0;
   const t = ++serial;
+  const i = await read("item", { id });
+  if (t !== serial) return;
+  if (!i) throw Error("This item is no longer in the library");
   cleanup();
   cleanup = () => {};
   pop.classList.toggle("full", full);
@@ -184,10 +265,8 @@ async function openItem(id, full = false) {
       "</div><div id=body>Loading…</div>",
   );
   if (!pop.open) pop.showModal();
-  pop.scrollTop = 0;
-  const i = await read("item", { id });
-  if (t !== serial) return;
-  if (!i) throw Error("This item is no longer in the library");
+  if (!switching) pop.scrollTop = 0;
+  pop.classList.toggle("has-variations", !!i.variations);
   active = i;
   prefs.recent = [i.id, ...prefs.recent.filter((x) => x !== i.id)].slice(
     0,
@@ -197,14 +276,26 @@ async function openItem(id, full = false) {
   replace(
     $("#body"),
     "<h2>" +
-      E(i.title) +
-      "</h2><div id=stage>Preparing preview…</div>" +
-      rights(i.attr) +
-      actions(i) +
+      E(i.post || i.title) +
+      '</h2><div id="stage"><span class="preview-wait">Preparing preview…</span></div>' +
+      variationStrip(i) +
+      (i.variations
+        ? actions(i) + rights(i.attr)
+        : rights(i.attr) + actions(i)) +
       "<footer>" +
       metadata(i) +
       "</footer>",
   );
+  const selected = $('.rendition[aria-pressed="true"]', pop);
+  if (selected) {
+    const rail = selected.parentElement;
+    rail.scrollLeft = scroll;
+    const left = selected.offsetLeft - rail.scrollLeft;
+    if (left < 0 || left + selected.offsetWidth > rail.clientWidth)
+      rail.scrollLeft =
+        selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2;
+    if (switching) selected.focus({ preventScroll: true });
+  }
   const area = $("#stage");
   try {
     await preview(i, area, t);
@@ -217,6 +308,8 @@ async function openItem(id, full = false) {
   }
 }
 pop.onclose = () => {
+  if (state.page === "Details" && Number(state.id) === detailItem?.id)
+    active = detailItem;
   serial++;
   cleanup();
   clear(pop);
@@ -246,11 +339,19 @@ Object.assign(act, {
       prompt("Copy the private link", url);
     }
   },
+  variation: (id) => {
+    if (Number(id) === active?.id) return;
+    if (pop.open) return openItem(id, pop.classList.contains("full"), true);
+    return go({ page: "Details", id }, false);
+  },
+  variationStep: moveVariation,
   close: () => pop.close(),
   expand: (id) => openItem(id, !pop.open || !pop.classList.contains("full")),
   detail: (id) => leave({ page: "Details", id }),
   step: (n) => {
     let j = rows.findIndex((i) => i.id === active?.id);
+    if (j < 0 && active?.variations)
+      j = rows.findIndex((i) => active.variations.some((v) => v.id === i.id));
     if (j >= 0 && rows.length > 1)
       openItem(
         rows[(j + Number(n) + rows.length) % rows.length].id,
@@ -318,12 +419,14 @@ Object.assign(act, {
               : o.price === 0
                 ? o.review?.badge || "Free"
                 : o.currency + " " + o.price + " / " + o.period,
-          ...(o.review ? {
-            "Download check": o.review.link + " · " + o.review.checked,
-            "Public originals": String(o.review.public),
-            "Rights review": o.review.rights,
-            "Scope": o.review.scope,
-          } : {}),
+          ...(o.review
+            ? {
+                "Download check": o.review.link + " · " + o.review.checked,
+                "Public originals": String(o.review.public),
+                "Rights review": o.review.rights,
+                Scope: o.review.scope,
+              }
+            : {}),
           Includes: o.info,
           Retention: o.keep,
           Method: o.method,

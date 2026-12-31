@@ -78,10 +78,17 @@ const pw = require(
     await p.waitForSelector("main .tile");
     const mapCount = await (
       await p.request.get(
+        host + "/open/read/find?licence=CC+BY-NC+4.0&kind=Maps&mode=mapsets",
+      )
+    ).json();
+    const files = await (
+      await p.request.get(
         host + "/open/read/find?licence=CC+BY-NC+4.0&kind=Maps",
       )
     ).json();
-    assert(mapCount.total >= 32);
+    assert(
+      files.total >= 32 && mapCount.total > 0 && mapCount.total < files.total,
+    );
     await p.waitForFunction(
       (n) =>
         document

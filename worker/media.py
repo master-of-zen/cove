@@ -417,7 +417,7 @@ def make(r, kind, page=1):
 
 
 def bundle(ids, public=False):
-    if len(ids) > 120 or not ids:
+    if len(ids) > 200 or not ids:
         raise ValueError()
     rows = [item(i) for i in ids]
     size = sum(r["size"] for r in rows)

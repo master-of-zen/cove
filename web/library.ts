@@ -545,10 +545,9 @@ function browseBar(mapMode = false) {
         select(
           "mode",
           {
-            mapsets: "Group map variations",
+            mapsets: "Group variations",
             files: "All files",
             equivalent: "Formats together",
-            variants: "Group variants",
           },
           state.mode || "mapsets",
         ) +
@@ -601,7 +600,9 @@ async function home() {
   const [newest, suggest, opened] = await Promise.all([
     read(
       "find",
-      token ? { originals: 1, limit: 3 } : { kind: "Adventures", limit: 3 },
+      token
+        ? { originals: 1, mode: "mapsets", limit: 3 }
+        : { kind: "Adventures", mode: "mapsets", limit: 3 },
     ),
     read("find", {
       scope: "discover",
@@ -647,8 +648,12 @@ async function home() {
       ? "<br>" +
         heading("Favourites", to("Favourites", "See all ›"), 2) +
         grid(
-          (await read("find", { ids: prefs.stars.slice(0, 3).join(",") }))
-            .items,
+          (
+            await read("find", {
+              mode: "mapsets",
+              ids: prefs.stars.slice(0, 3).join(","),
+            })
+          ).items,
           "recent",
         )
       : "")
@@ -679,6 +684,39 @@ function table(arr) {
 }
 let folderPaths = [],
   packs = [];
+const pageSizes = [20, 50, 100, 200];
+function pagination(count, offset, size, location) {
+  const edge = (label, target, disabled) =>
+    '<button class="link" data-a="offset" data-v="' +
+    target +
+    '" ' +
+    (disabled ? "disabled" : "") +
+    ">" +
+    label +
+    "</button>";
+  return (
+    '<div role="group" aria-label="' +
+    location +
+    ' pagination" class="page-nav">' +
+    edge("‹ Previous", Math.max(0, offset - size), offset === 0) +
+    "<small>" +
+    fmt(count ? offset + 1 : 0) +
+    "–" +
+    fmt(Math.min(count, offset + size)) +
+    " of " +
+    fmt(count) +
+    "</small>" +
+    edge("Next ›", offset + size, offset + size >= count) +
+    '<label>Per page <select data-page-size aria-label="Items per page">' +
+    pageSizes
+      .map(
+        (n) =>
+          "<option " + (size === n ? "selected" : "") + ">" + n + "</option>",
+      )
+      .join("") +
+    "</select></label></div>"
+  );
+}
 async function render() {
   const tick = ++generation,
     s = state,
@@ -766,12 +804,14 @@ async function render() {
       page !== "Recent"
     )
       s.mode = prefs.mode || "mapsets";
+    if (s.mode === "variants") s.mode = "mapsets";
+    const size = pageSizes.includes(prefs.pageSize) ? prefs.pageSize : 50;
     const params: any = {
       ...s,
       scope: disc ? "discover" : "local",
       maps: page === "Maps" || s.maps || s.view === "maps" ? 1 : undefined,
       kind,
-      limit: 36,
+      limit: size,
     };
     if (page === "Recent" || page === "Favourites")
       params.ids = (page === "Recent" ? prefs.recent : prefs.stars).join(",");
@@ -786,7 +826,7 @@ async function render() {
       params.maps = 1;
       params.q = "";
     }
-    if (disc && params.maps) params.mode = "mapsets";
+    if (disc) params.mode = token ? "files" : "mapsets";
     const title = s.label || (disc && params.maps ? "Discover maps" : page);
     const alt = disc ? "Library" : "Discover";
     const other = term
@@ -794,7 +834,7 @@ async function render() {
           q: term,
           scope: disc ? "local" : "discover",
           maps: params.maps,
-          mode: "mapsets",
+          mode: !disc && token ? "files" : "mapsets",
           limit: 3,
         })
       : null;
@@ -807,18 +847,12 @@ async function render() {
     rows = result.items;
     const count = result.total,
       offset = +s.offset || 0;
-    const pager =
-      '<div class="row">' +
-      (offset ? btn("offset", "‹ Previous", Math.max(0, offset - 36)) : "") +
-      "<small>" +
-      fmt(count ? offset + 1 : 0) +
-      "–" +
-      fmt(Math.min(offset + 36, count)) +
-      " of " +
-      fmt(count) +
-      "</small>" +
-      (count > offset + 36 ? btn("offset", "Next ›", offset + 36) : "") +
-      "</div>";
+    if (offset && offset >= count)
+      return go(
+        { ...s, offset: Math.max(0, Math.floor((count - 1) / size) * size) },
+        false,
+      );
+    const pager = pagination(count, offset, size, "Top");
     const mode =
       s.view || (kind === "Books" || kind === "Adventures" ? "books" : "grid");
     let html =
@@ -864,7 +898,7 @@ async function render() {
       : '<p class="note">No matches here. ' +
         btn("clear", "Clear filters") +
         "</p>";
-    if (count > 20) html += pager;
+    if (count) html += pagination(count, offset, size, "Bottom");
     if (altResult?.total)
       html +=
         "<br>" +
@@ -1008,10 +1042,9 @@ function custom() {
       E(prefs.interest || "fantasy") +
       '"></label><label>Default grouping<select id=prefMode>' +
       [
-        ["mapsets", "Group map variations"],
+        ["mapsets", "Group variations"],
         ["files", "All entries"],
         ["equivalent", "Equivalent formats"],
-        ["variants", "Variants"],
       ]
         .map(
           ([v, l]) =>
@@ -1091,6 +1124,7 @@ async function init() {
             "null",
         )),
   };
+  if (prefs.mode === "variants") prefs.mode = "mapsets";
   if ($("#app").hidden) state = route() || state;
   $("#login").hidden = true;
   $("#app").hidden = false;
@@ -1161,6 +1195,11 @@ q.oninput = () => {
 };
 document.onchange = (e) => {
   let i = e.target as HTMLInputElement;
+  if (i.hasAttribute("data-page-size") && pageSizes.includes(Number(i.value))) {
+    prefs.pageSize = Number(i.value);
+    Promise.resolve(save()).catch(fail);
+    return go({ ...state, offset: 0 }, false);
+  }
   if (i.dataset.filter)
     go({ ...state, [i.dataset.filter]: i.value, offset: 0 });
 };

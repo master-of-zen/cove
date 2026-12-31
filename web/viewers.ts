@@ -7,7 +7,7 @@ function saveUrl(url, name = "") {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 async function downloadZip(ids, filename = "Cove.zip") {
-  if (!ids.length || ids.length > 120) throw Error("Select up to 120 files");
+  if (!ids.length || ids.length > 200) throw Error("Select up to 200 files");
   toast("Preparing ZIP on the NAS…");
   saveUrl(
     URL.createObjectURL(await (await req("bundle", ids, true)).blob()),
@@ -40,7 +40,7 @@ Object.assign(act, {
         parts.at(-1).push(file.id);
         size += file.size;
       }
-      const name = (map.post || "Map")
+      const name = (map.post || "Atlas")
         .replace(/[^\p{L}\p{N} _-]/gu, "")
         .slice(0, 90);
       for (const [index, part] of parts.entries()) {
@@ -226,7 +226,7 @@ async function preview(i, el, t) {
     z = $("#z", el),
     cols = $("#cols", el),
     ol = $("#overlay", el);
-  $("#compare", el).hidden = !!i.mapLabels;
+  $("#compare", el).hidden = !!i.mapLabels || !i.variations;
   image.classList.add("decoding");
   image.src = src;
   await image.decode();
@@ -355,8 +355,13 @@ async function preview(i, el, t) {
   if (tiled)
     $("#dims", el).textContent += " · zoom past 130% to load full detail";
   $("#compare", el).onclick = async () => {
-    let r = await read("find", { variant: i.variant, limit: 8 });
-    replace($("#pairs", el), grid(r.items, "contain"));
+    const files = await read("find", {
+      ids: i.variations.map((v) => v.id).join(","),
+      mode: "files",
+      limit: 120,
+    });
+    if (t !== serial) return;
+    replace($("#pairs", el), grid(files.items, "contain"));
   };
   if (["dd2vtt", "uvtt"].includes(e)) {
     const scene = await req(path("scene"));

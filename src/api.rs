@@ -35,9 +35,9 @@ fn list(c: &Connection, sql: &str, args: &[String]) -> anyhow::Result<Vec<V>> {
     }
     Ok(out)
 }
-// Map posts use the first matching rendition. Other members are available
+// Posts use the first matching rendition. Other members are available
 // in the viewer even if they do not match the current filter (e.g. grid).
-fn map_posts(p: &Params) -> bool {
+fn group_posts(p: &Params) -> bool {
     matches!(text(p, "mode"), "mapsets" | "variants")
         && text(p, "variant").is_empty()
         && text(p, "group").is_empty()
@@ -47,9 +47,9 @@ fn variations(c: &Connection, id: i64) -> anyhow::Result<Vec<V>> {
     list(
         c,
         &format!(
-            "select i.id,i.ext,i.size,i.title,m.label,m.title post,m.family
+            "select i.id,i.ext,i.size,i.title,i.kind,i.who,i.pack,m.label,m.title post,m.family
         from mapsets m join items i on i.id=m.id join files f on f.id=i.fid
-        where f.state='live' and (i.kind='Maps' or i.kind glob 'Maps/*')
+        where f.state='live'
         and m.family=(select family from mapsets where id={id}) order by m.position"
         ),
         &[],
@@ -60,8 +60,10 @@ fn variations(c: &Connection, id: i64) -> anyhow::Result<Vec<V>> {
 // exactly one active item may be folded into one map post.
 const DISCOVER_SETS: &str = "offers o left join (
     select i.offer, m.family, m.position, i.id cover from mapsets m
-    cross join items i on i.id=m.id join files f on f.id=i.fid
-    where f.state='live' and i.member=-1 and (i.kind='Maps' or i.kind glob 'Maps/*')
+    join items i on i.id=m.id join files f on f.id=i.fid
+    where f.state='live' and i.member=-1
+    and not exists (select 1 from items j join files g on j.fid=g.id
+        where j.offer=i.offer and j.id!=i.id and g.state='live')
     and json_extract((select info from offers where id=i.offer),'$.channel')='Publisher'
 ) render on render.offer=o.id";
 
@@ -94,7 +96,7 @@ fn map_filter(
             args.push(text(p, field).to_string());
         }
     }
-    let counts = if discover && map_posts(p) {
+    let counts = if discover && group_posts(p) {
         list(
             c,
             &format!(
@@ -102,7 +104,7 @@ fn map_filter(
             ),
             args,
         )?
-    } else if !discover && map_posts(p) {
+    } else if !discover && group_posts(p) {
         list(
             c,
             &format!(
@@ -134,7 +136,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let limit = if num(p, "limit") == 0 {
         42
     } else {
-        num(p, "limit").min(120)
+        num(p, "limit").min(200)
     };
     let offset = num(p, "offset").min(10000000);
     if text(p, "scope") == "discover" {
@@ -177,7 +179,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             sql.push_str(&format!(" and {cnt}{op}"))
         }
         let facets = map_filter(c, p, true, &mut sql, &mut args, "")?;
-        if !facets.is_null() && map_posts(p) {
+        if group_posts(p) {
             let from =
                 format!("from {DISCOVER_SETS} where {sql} group by coalesce(render.family,o.id)");
             let total: i64 = c.query_row(
@@ -214,7 +216,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         let rows = list(
             c,
             &format!(
-                "select info,{cnt} saved from offers o where {sql} order by saved desc,creator collate nocase limit {limit} offset {offset}"
+                "select info,{cnt} saved from offers o where {sql} order by saved desc,creator collate nocase,o.id limit {limit} offset {offset}"
             ),
             &args,
         )?;
@@ -257,7 +259,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     if !any.is_empty() {
         clause.push(format!("({})", any.join(" OR ")))
     }
-    let join = "items i";
+
     if !clause.is_empty() {
         cond.push("i.id in (select rowid from search where search match ? union select iid from pages where pages match ?)".into());
         args.extend([clause.join(" AND "), clause.join(" AND ")]);
@@ -344,7 +346,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let mut order = if text(p, "sort") == "name" {
         "i.title collate nocase,i.id"
     } else if text(p, "sort") == "size" {
-        "i.size desc"
+        "i.size desc,i.id"
     } else {
         "i.stamp desc,i.id"
     }
@@ -358,25 +360,23 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         "equivalent" => {
             " group by coalesce((select iid from checks where other=i.id and match=1 limit 1),i.id)"
         }
-        "variants" => {
-            " group by case when i.kind='Maps' or i.kind glob 'Maps/*' then i.id else i.variant end"
-        }
         _ => "",
     };
     let mut clause = cond.join(" and ");
     let facets = map_filter(c, p, false, &mut clause, &mut args, group)?;
-    let posts = map_posts(p);
-    if posts {
-        // Rank only matching set members, before pagination. Never choose a
-        // withdrawn or filtered-out cover. Unrelated files pass through.
-        clause = format!(
-            "({clause}) and i.id not in (select id from (
-            select i.id,row_number() over(partition by m.family order by m.position) pos
-            from mapsets m cross join items i on i.id=m.id
-            where (i.kind='Maps' or i.kind glob 'Maps/*') and {clause}) where pos>1)"
-        );
-        args.extend_from_within(..);
-    }
+    let posts = group_posts(p);
+    // SQLite takes bare result columns from the row supplying the single
+    // minimum. Rank within the filtered rows, including when the cover is hidden.
+    let join = if posts {
+        "items i left join mapsets v on v.id=i.id"
+    } else {
+        "items i"
+    };
+    let group = if posts {
+        " group by coalesce(v.family,i.id)"
+    } else {
+        group
+    };
     let from = format!("from {join} where {clause}{group}");
     let sql = if group.is_empty() {
         format!("select count(*) {from}")
@@ -384,7 +384,9 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         format!("select count(*) from (select 1 {from})")
     };
     let total: i64 = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
-    let columns = if group.is_empty() {
+    let columns = if posts {
+        "1 as copies,min(coalesce(v.position,0)) priority"
+    } else if group.is_empty() {
         "1 as copies"
     } else {
         "count(*) as copies"
@@ -398,15 +400,10 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     )?;
     if posts {
         for row in &mut rows {
-            if row["kind"]
-                .as_str()
-                .is_some_and(|k| k == "Maps" || k.starts_with("Maps/"))
-            {
-                let set = variations(c, row["id"].as_i64().unwrap())?;
-                if set.len() > 1 {
-                    row["variationCount"] = json!(set.len());
-                    row["post"] = set[0]["post"].clone();
-                }
+            let set = variations(c, row["id"].as_i64().unwrap())?;
+            if set.len() > 1 {
+                row["variationCount"] = json!(set.len());
+                row["post"] = set[0]["post"].clone();
             }
         }
     }
@@ -415,6 +412,23 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
 pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
     match name {
         "find" => search(c, p),
+        "pick" if admin => {
+            let mut files = p.clone();
+            files.insert("mode".into(), "files".into());
+            files.remove("scope");
+            let mut result = search(c, &files)?;
+            for row in result["items"].as_array_mut().unwrap() {
+                let set = variations(c, row["id"].as_i64().unwrap())?;
+                if let Some(one) = set.iter().find(|v| v["id"] == row["id"]) {
+                    row["family"] = one["family"].clone();
+                    row["label"] = one["label"].clone();
+                    if set.len() > 1 {
+                        row["variationCount"] = json!(set.len());
+                    }
+                }
+            }
+            Ok(result)
+        }
         "catalog" => Ok(
             json!({"kinds":list(c,"select kind,count(*) n from items i where i.fid not in(select id from files where state!='live') group by kind order by n desc",&[])?,"offers":list(c,"select count(*) n,count(distinct creator) people from offers",&[])?,"files":list(c,"select count(*) n,sum(bytes) bytes from files where state='live'",&[])?,"taxonomy":setting(c,"taxonomy")?,"preferences":if admin{setting(c,"preferences")?}else{V::Null},"admin":admin}),
         ),
@@ -423,15 +437,18 @@ pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyh
             let mut r=list(c,&format!("select i.*,f.path,f.hash,f.issue from items i join files f on i.fid=f.id where f.state='live' and i.id={id}"),&[])?.pop().unwrap_or(V::Null);
             if !r.is_null() {
                 r.as_object_mut().unwrap().remove("words");
+                let set = variations(c, id)?;
+                if admin && !set.is_empty() {
+                    r["family"] = set[0]["family"].clone();
+                }
+                if set.len() > 1 {
+                    r["post"] = set[0]["post"].clone();
+                    r["variations"] = json!(set);
+                }
                 if r["kind"]
                     .as_str()
                     .is_some_and(|x| x == "Maps" || x.starts_with("Maps/"))
                 {
-                    let set = variations(c, id)?;
-                    if set.len() > 1 {
-                        r["post"] = set[0]["post"].clone();
-                        r["variations"] = json!(set);
-                    }
                     r["mapLabels"] = json!(list(
                         c,
                         &format!(
@@ -511,7 +528,7 @@ async fn read(
     Path(name): Path<String>,
     Query(q): Query<Params>,
 ) -> Reply {
-    if name == "manage" && !admin {
+    if matches!(name.as_str(), "manage" | "pick") && !admin {
         return Err(DENY);
     }
     let v = tokio::task::spawn_blocking(move || query(&db()?, &name, &q, admin))

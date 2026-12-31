@@ -98,8 +98,8 @@ def edit(v):
         apply_move(move)
     elif op == "edit":
         ids = v["ids"]
-        if not 1 <= len(ids) <= 120:
-            raise ValueError("Edit 1–120 items")
+        if not 1 <= len(ids) <= 200:
+            raise ValueError("Edit 1–200 items")
         before = []
         for iid in ids:
             r = c.execute(
@@ -175,6 +175,15 @@ def manage(v):
     with (B / "run/index.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         reconcile()
+        if v["op"] == "variations":
+            import variations
+
+            with c:
+                c.execute("begin immediate")
+                variations.save(c, v)
+                journal("variations", dict(original=[r["id"] for r in v["original"]],
+                    members=[r["id"] for r in v["members"]], main=v.get("main")))
+            return
         if v["op"] != "scan":
             edit(v)
     if v["op"] in ("scan", "upload"):

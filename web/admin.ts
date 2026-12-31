@@ -471,3 +471,257 @@ Object.assign(act, {
       return command({ op: "purge", fid, confirm: path });
   },
 });
+
+// Work on a draft until Save. Search always returns individual files, including
+// members of other groups, even when the gallery is in grouped mode.
+async function editVariations(id) {
+  if (!admin) return;
+  const item = await read("item", { id });
+  const original = item.variations || [item];
+  const initialTitle = (item.post || item.title).slice(0, 240);
+  const draft = new Map();
+  let cover,
+    ticket = 0,
+    debounce,
+    hits = [],
+    saving = false;
+  modal(
+    "Manage variations",
+    '<div id="variation-editor"><label>Post title<input id="post-name" maxlength="240" value="' +
+      E(initialTitle) +
+      '"></label>' +
+      '<div class="row"><strong id="set-size"></strong><span class="spacer"></span>' +
+      (original.length > 1 ? btn("splitSet", "Separate all") : "") +
+      btn("resetSet", "Reset changes") +
+      "</div>" +
+      '<div class="set-list" id="set-members"></div><small id="set-note" aria-live="polite"></small>' +
+      '<label>Add files from the library<input type="search" id="set-query" placeholder="Search by name or #item number"></label>' +
+      '<div class="set-list" id="set-hits"></div><div id="set-pager" class="row"></div>' +
+      "<small>Names you enter and group changes are visible on eligible public posts. Private files stay private. Originals stay unchanged.</small>" +
+      '<div class="row"><button class="gold" id="set-save" data-a="saveSet">Save changes</button>' +
+      btn("dismiss", "Cancel") +
+      '</div><output role="status"></output></div>',
+  );
+  const editor = $("#variation-editor"),
+    list = $("#set-members"),
+    query = $("#set-query"),
+    title = $("#post-name");
+  const valid = () => dialog.open && editor.isConnected;
+  const add = (file) => {
+    if (draft.has(file.id)) return;
+    if (draft.size >= 120) throw Error("A post can have up to 120 variations");
+    const label = (file.label || file.title || file.ext.toUpperCase()).slice(
+      0,
+      180,
+    );
+    draft.set(file.id, { ...file, label, initial: label });
+    if (!draft.has(cover)) cover = file.id;
+  };
+  function showHits() {
+    replace(
+      $("#set-hits"),
+      hits
+        .map(
+          (file) =>
+            '<div class="set-result">' +
+            pic(file) +
+            "<div><strong>" +
+            E(file.title) +
+            "</strong><small>" +
+            E(
+              [file.who, file.pack, file.ext.toUpperCase(), "#" + file.id].join(
+                " · ",
+              ),
+            ) +
+            "</small></div>" +
+            (draft.has(file.id)
+              ? "<small>In post</small>"
+              : file.variationCount > 1
+                ? '<div class="add-actions">' +
+                  btn("addOne", "Move here", file.id) +
+                  btn("addSet", "Add all " + file.variationCount, file.id) +
+                  "</div>"
+                : btn("addOne", "Add", file.id)) +
+            "</div>",
+        )
+        .join("") || "<small>No matching files</small>",
+    );
+  }
+  function draw() {
+    const arr = Array.from(draft.values());
+    const split = arr.length < 2,
+      removed = original.filter((f) => !draft.has(f.id));
+    $("#set-size").textContent = split
+      ? "Single files"
+      : arr.length + " variations";
+    $("#set-save").disabled =
+      saving ||
+      (split ? original.length < 2 : removed.length === original.length);
+    $("#set-note").textContent = split
+      ? original.length > 1
+        ? "Saving separates the original group into individual files."
+        : "Add another file to start a group."
+      : removed.length === original.length
+        ? "Keep at least one file from this post."
+        : "Choose Main to set the cover." +
+          (removed.length
+            ? " " + removed.length + " removed from this post."
+            : "") +
+          (arr.some(
+            (f) => f.variationCount > 1 && !original.some((o) => o.id === f.id),
+          )
+            ? " Added members will leave their old posts."
+            : "");
+    replace(
+      list,
+      arr
+        .map(
+          (file) =>
+            '<div class="set-member">' +
+            pic(file) +
+            '<div><input maxlength="180" aria-label="Variation name for ' +
+            E(file.title) +
+            '" data-label="' +
+            file.id +
+            '" value="' +
+            E(file.label) +
+            '"><small>' +
+            E(file.title + " · " + file.ext.toUpperCase() + " · #" + file.id) +
+            "</small></div>" +
+            '<label><input type="radio" name="set-cover" value="' +
+            file.id +
+            '" ' +
+            (file.id === cover ? "checked" : "") +
+            "> Main</label>" +
+            btn(
+              "detach",
+              original.some((o) => o.id === file.id) ? "Separate" : "Remove",
+              file.id,
+            ) +
+            "</div>",
+        )
+        .join(""),
+    );
+    showHits();
+  }
+  function reset() {
+    draft.clear();
+    original.forEach(add);
+    cover = original[0].id;
+    title.value = initialTitle;
+    draw();
+  }
+  list.oninput = (e) => {
+    const field = e.target;
+    if (field.dataset.label)
+      draft.get(+field.dataset.label).label = field.value;
+    if (field.name === "set-cover") cover = +field.value;
+  };
+  async function search(offset = 0) {
+    const n = ++ticket,
+      term = query.value.trim(),
+      same = !term;
+    const params = same
+      ? { pack: item.pack, creator: item.who }
+      : /^#\d+$/.test(term)
+        ? { ids: term.slice(1) }
+        : { q: term };
+    if (!hits.length)
+      $("#set-hits").innerHTML = "<small>Looking up files…</small>";
+    const result = await read("pick", { ...params, limit: 12, offset });
+    if (n !== ticket || !valid()) return;
+    hits = result.items;
+    showHits();
+    $("#set-hits").scrollTop = 0;
+    $("#set-pager").innerHTML =
+      (offset ? btn("setPage", "‹ Previous", offset - 12) : "") +
+      "<small>" +
+      (same ? "Same collection · " : "") +
+      fmt(result.total) +
+      (result.total === 1 ? " file" : " files") +
+      "</small>" +
+      (offset + 12 < result.total ? btn("setPage", "Next ›", offset + 12) : "");
+  }
+  query.oninput = () => {
+    ticket++;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      if (valid()) search().catch(fail);
+    }, 300);
+  };
+  Object.assign(act, {
+    setPage: (v) => search(+v),
+    resetSet: reset,
+    splitSet: () => {
+      draft.clear();
+      draw();
+    },
+    detach: (v) => {
+      draft.delete(+v);
+      if (cover === +v) cover = draft.keys().next().value;
+      draw();
+    },
+    addOne: (v) => {
+      add(hits.find((f) => f.id === +v));
+      draw();
+      list.scrollTop = list.scrollHeight;
+    },
+    addSet: async (v) => {
+      const other = await read("item", { id: v });
+      if (!valid()) return;
+      const members = other.variations || [other];
+      if (draft.size + members.filter((f) => !draft.has(f.id)).length > 120)
+        throw Error("A post can have up to 120 variations");
+      members.forEach((f) => add({ ...f, variationCount: members.length }));
+      draw();
+      list.scrollTop = list.scrollHeight;
+    },
+    saveSet: async () => {
+      if (saving || !valid()) return;
+      const members =
+        draft.size < 2
+          ? []
+          : Array.from(draft.values(), (f) => ({
+              id: f.id,
+              family: f.family,
+              label: f.label.trim(),
+              renamed: f.label.trim() !== f.initial,
+            }));
+      if (
+        members.length &&
+        (!title.value.trim() || members.some((f) => !f.label))
+      )
+        throw Error("Enter a post title and a name for every variation.");
+      const data = {
+        op: "variations",
+        original: original.map((f) => ({ id: f.id, family: f.family })),
+        members,
+        main: members.length ? cover : null,
+        title: title.value.trim(),
+        renamePost: title.value.trim() !== initialTitle,
+      };
+      saving = true;
+      editor.inert = true;
+      try {
+        const r = await req("admin/command", data);
+        if (r.error) throw Error(r.error);
+        if (!valid()) return;
+        dialog.close();
+        const wasOpen = pop.open,
+          full = pop.classList.contains("full");
+        const focus = members.length ? data.main : item.id;
+        if (state.page === "Details" && !wasOpen)
+          state = { ...state, id: focus };
+        await render();
+        if (wasOpen && pop.open) await openItem(focus, full);
+        toast(members.length ? "Variations saved" : "Files separated");
+      } finally {
+        editor.inert = false;
+        saving = false;
+      }
+    },
+  });
+  reset();
+  await search();
+}
+act.editVariations = editVariations;

@@ -113,7 +113,6 @@ function metadata(i) {
       ? btn("packMaps", "Maps in collection")
       : "") +
     btn("packZip", "Collection ZIP") +
-    (i.mapLabels ? "" : btn("variants", "Variants")) +
     btn("formats", "Other formats") +
     (token ? btn("nearest", "Similar images") : "") +
     (i.member >= 0 ? btn("contents", "Inside archive") : "") +
@@ -145,7 +144,7 @@ function variationStrip(i) {
   if (!i.variations) return "";
   const pos = i.variations.findIndex((v) => v.id === i.id);
   return (
-    '<section class="variation-panel" aria-label="Map variations">' +
+    '<section class="variation-panel" aria-label="Variations">' +
     '<div class="variation-head">' +
     setBadge(i.variations.length) +
     '<span aria-live="polite">' +
@@ -193,7 +192,11 @@ function actions(i) {
     '<div class="row">' +
     btn(
       "download",
-      i.variations ? "Download this map" : "Download from Atlas",
+      i.variations
+        ? i.mapLabels
+          ? "Download this map"
+          : "Download this file"
+        : "Download from Atlas",
       i.id,
       "gold",
     ) +
@@ -212,7 +215,10 @@ function actions(i) {
     btn("star", starLabel(i), i.id) +
     btn("copy", "Copy link", i.id) +
     (i.kind === "Packs" ? btn("contents", "Browse contents") : "") +
-    (admin ? btn("manage", "Edit item") : "") +
+    (admin
+      ? btn("editVariations", "Manage variations", i.id) +
+        btn("manage", "Edit item")
+      : "") +
     "</div>"
   );
 }
@@ -227,7 +233,7 @@ async function details(id) {
     (i.variations
       ? '<button class="post-preview" data-a="expand" data-v="' +
         i.id +
-        '" aria-label="Open map full screen"><span>' +
+        '" aria-label="Open full screen"><span>' +
         E(i.title) +
         '</span><img hidden data-src="asset/preview/' +
         i.id +

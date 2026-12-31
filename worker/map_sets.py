@@ -305,9 +305,6 @@ def refresh(db):
         where f.state='live' and (i.kind='Maps' or i.kind glob 'Maps/*')""")
     fields = [f[0] for f in rows.description]
     current = set(groups(dict(zip(fields, row)) for row in rows))
-    old = {tuple(r) for r in db.execute("select * from mapsets")}
-    with db:
-        db.executemany(
-            "delete from mapsets where id=?", [(row[0],) for row in old - current]
-        )
-        db.executemany("insert into mapsets values(?,?,?,?,?)", current - old)
+    import variations
+
+    variations.sync(db, current)

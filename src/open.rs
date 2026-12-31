@@ -18,6 +18,54 @@ fn edition() -> Result<PathBuf, ErrR> {
     }
     Ok(root)
 }
+// Project only deliberate owner changes onto reviewed public items. Neither
+// private filenames nor a private cover are used as defaults here.
+fn public_groups(c: &Connection, live: &Connection) -> anyhow::Result<()> {
+    let mut edits = live.prepare(
+        "select e.id,e.fid,e.member,e.family,e.position,e.custom_title,e.custom_label
+        from variation_edits e join items i on i.id=e.id and i.fid=e.fid and i.member=e.member",
+    )?;
+    let mut rows = edits.query([])?;
+    let mut started = false;
+    let mut include = c.prepare(
+        "select 1 from main.items i join available a on a.fid=i.fid
+        where i.id=? and i.fid=? and i.member=?",
+    )?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if !include.exists(rusqlite::params![
+            id,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?
+        ])? {
+            continue;
+        }
+        if !started {
+            c.execute_batch("create temp table selected(id integer primary key,family text,position int,title text,label text);")?;
+            started = true;
+        }
+        c.execute(
+            "insert into selected values(?,?,?,?,?)",
+            rusqlite::params![
+                id,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, Option<String>>(6)?
+            ],
+        )?;
+    }
+    if started {
+        c.execute_batch("create temp table mapsets(id integer primary key,family text,title text,label text,position integer);
+            insert into temp.mapsets select * from main.mapsets where id not in (select id from selected);
+            insert into temp.mapsets
+            select s.id,s.family,coalesce(s.title,first_value(coalesce(m.title,i.title)) over (partition by s.family order by s.position)),
+            coalesce(s.label,m.label,i.title),s.position
+            from selected s join main.items i on i.id=s.id left join main.mapsets m on m.id=s.id where s.family!='';
+            create index temp.edited_families on mapsets(family,position);")?;
+    }
+    Ok(())
+}
 fn public_db(root: &std::path::Path) -> anyhow::Result<Connection> {
     let c = Connection::open_with_flags(
         root.join(".atlas/data/atlas.db"),
@@ -54,6 +102,7 @@ fn public_db(root: &std::path::Path) -> anyhow::Result<Connection> {
             }
         }
     }
+    public_groups(&c, &live)?;
     c.execute_batch("create temp view files as select f.id,path,hash,bytes,mtime,case when a.fid is null then 'withdrawn' else f.state end as state,issue from main.files f left join available a on a.fid=f.id;
  create temp view offers as select * from main.offers where id in(select offer from main.sources join available using(fid));
  pragma query_only=on;")?;
@@ -222,7 +271,7 @@ async fn asset(
 }
 async fn bundle(State(a): State<App>, Json(ids): Json<Vec<i64>>) -> Reply {
     let root = edition()?;
-    if ids.is_empty() || ids.len() > 120 {
+    if ids.is_empty() || ids.len() > 200 {
         return Err(BAD);
     }
     let dir = root.clone();

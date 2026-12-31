@@ -1,3 +1,4 @@
+mod admin;
 mod api;
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -18,7 +19,7 @@ use serde_json::{Value as V, json};
 use std::{
     collections::HashMap,
     env, fs,
-    path::{Path as Fs, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -232,6 +233,12 @@ async fn main() -> anyhow::Result<()> {
         .merge(api::routes())
         .route("/logout", post(status))
         .route("/admin/password", post(rotate))
+        .route(
+            "/admin/upload",
+            post(admin::upload).layer(DefaultBodyLimit::max((1 << 30) + 65536)),
+        )
+        .route("/admin/command", post(admin::command))
+        .route("/admin/export/{name}", get(admin::export))
         .route("/status", get(status))
         .route_layer(middleware::from_fn_with_state(a.clone(), auth))
         .route("/login", post(signin));
@@ -240,7 +247,14 @@ async fn main() -> anyhow::Result<()> {
 .layer(middleware::from_fn(|r:Request,next:Next|async move{let mut res=next.run(r).await;
 for (k,v) in [("cache-control","private, no-store"),("referrer-policy","no-referrer"),("x-content-type-options","nosniff"),("x-frame-options","DENY"),("content-security-policy","default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob:")]{res.headers_mut().insert(k,v.parse().unwrap());}res}))
 .with_state(a);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:1337").await?;
+    let listener = tokio::net::TcpListener::bind((
+        std::net::Ipv4Addr::LOCALHOST,
+        env::var("COVE_TEST_PORT")
+            .ok()
+            .and_then(|n| n.parse::<u16>().ok())
+            .unwrap_or(1337),
+    ))
+    .await?;
     axum::serve(listener, router).await?;
     Ok(())
 }

@@ -14,7 +14,9 @@ def setup():
  create table if not exists suppressed(hash text primary key);
  create table if not exists pending(id text primary key,event text);""")
  for oid,ref,name,u,system in sources:
-  o=json.loads(c.execute("select info from offers where id=?",[ref]).fetchone()[0])
+  row=c.execute("select info from offers where id=?",[ref]).fetchone()
+  if not row:continue
+  o=json.loads(row[0])
   new=dict(id=oid,cid=o['cid'],creator=o['creator'],title=name,url=u,price=0,channel='Direct',system=system,genre='Fantasy' if ref=='srd' else 'Horror',category='Adventures' if 'adventures' in oid else 'Books',language='English',method='Free PDFs',keep='Check publisher terms',picture=o['picture'])
   c.execute('insert or ignore into offers values(?,?,?)',(oid,o['creator'],json.dumps(new)))
  c.commit()

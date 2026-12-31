@@ -198,7 +198,9 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         order = format!("instr(',{keys},',','||i.id||',')")
     }
     let group = match text(p, "mode") {
-        "equivalent" => " group by coalesce((select iid from checks where other=i.id and match=1 limit 1),i.id)",
+        "equivalent" => {
+            " group by coalesce((select iid from checks where other=i.id and match=1 limit 1),i.id)"
+        }
         "variants" => " group by i.variant",
         _ => "",
     };
@@ -289,7 +291,7 @@ fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<
             &[]
         )?)),
         "manage" if admin => Ok(
-            json!({"jobs":list(c,"select * from jobs order by ts desc limit 50",&[])?,"trash":list(c,"select id,path,bytes from files where state='trash'",&[])?,"issues":list(c,"select path,issue,state from files where issue!='' or state='missing' limit 50",&[])?,"journal":list(c,"select * from journal order by id desc limit 50",&[])?,"config":setting(c,"config")?,"decisions":setting(c,"decisions")?}),
+            json!({"jobs":list(c,"select * from jobs order by ts desc limit 50",&[])?,"trash":list(c,"select id,path,bytes from files where state='trash'",&[])?,"issues":list(c,"select path,issue,state from files where issue!='' or state='missing' limit 50",&[])?,"attempts":list(c,"select * from attempts order by ts desc limit 30",&[])?,"journal":list(c,"select id,ts,op from journal order by id desc limit 50",&[])?,"config":setting(c,"config")?,"decisions":setting(c,"decisions")?}),
         ),
         _ => anyhow::bail!("Unknown action"),
     }
@@ -410,6 +412,13 @@ async fn save(axum::Extension(admin): axum::Extension<bool>, Json(v): Json<V>) -
     }
     let k = v["key"].as_str().ok_or(BAD)?;
     if !matches!(k, "taxonomy" | "preferences" | "config" | "decisions") || !v["value"].is_object()
+    {
+        return Err(BAD);
+    }
+    if k == "decisions"
+        && (!v["value"]["people"].is_object()
+            || !v["value"]["offers"].is_object()
+            || v["value"]["v"] != 1)
     {
         return Err(BAD);
     }

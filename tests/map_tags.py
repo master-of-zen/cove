@@ -25,6 +25,10 @@ assert {"building", "battle", "forest"} <= m.classify("Forest Inn encounter map"
 assert m.classify("assets/maps/Twilight Vault Map Pack/Labelled/Baahm.jpg") == {"city"}
 assert "grid" in m.classify("camp-gridded.jpg")
 assert "tiles" in m.classify("paperhex tile sets")
+gallery = "Endless Questing Map Gallery"
+assert {"grid", "battle", "building"} <= m.classify("03 Outpost Blackspire", gallery)
+assert {"grid", "dungeon", "cave"} <= m.classify("14 Carahaz", gallery)
+assert "grid" not in m.classify("14 Carahaz", gallery, edits={"tags":"map:gridless"})
 db = sqlite3.connect(":memory:")
 db.executescript("""
 create table files(id,state);

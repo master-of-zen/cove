@@ -66,16 +66,35 @@ fn public_groups(c: &Connection, live: &Connection) -> anyhow::Result<()> {
     }
     Ok(())
 }
-fn public_db(root: &std::path::Path) -> anyhow::Result<Connection> {
+// Cache parsing only. A withdrawal or a broken ledger must take effect even
+// when the file size and timestamp have not changed.
+type Grants = Arc<HashMap<String, V>>;
+fn approvals() -> anyhow::Result<Grants> {
+    static LEDGER: Mutex<Option<(Vec<u8>, Grants)>> = Mutex::new(None);
+    let mut cache = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    let bytes = fs::read("licenses/reviewed.json")?;
+    if let Some((prior, grants)) = cache.as_ref() {
+        if *prior == bytes {
+            return Ok(grants.clone());
+        }
+    }
+    let entries: Vec<V> = serde_json::from_slice(&bytes)?;
+    let grants: Grants = Arc::new(
+        entries
+            .into_iter()
+            .filter_map(|g| Some((g["sha256"].as_str()?.to_owned(), g)))
+            .collect(),
+    );
+    *cache = Some((bytes, grants.clone()));
+    Ok(grants)
+}
+
+fn public_db(root: &std::path::Path, asset: Option<i64>) -> anyhow::Result<Connection> {
     let c = Connection::open_with_flags(
         root.join(".atlas/data/atlas.db"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
-    let approved: Vec<V> = serde_json::from_slice(&fs::read("licenses/reviewed.json")?)?;
-    let approved: HashMap<&str, &V> = approved
-        .iter()
-        .filter_map(|g| Some((g["sha256"].as_str()?, g)))
-        .collect();
+    let approved = approvals()?;
     let live = Connection::open_with_flags(
         base().join("data/atlas.db"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -86,23 +105,30 @@ fn public_db(root: &std::path::Path) -> anyhow::Result<Connection> {
         "pragma temp_store=memory;create temp table available(fid integer primary key);",
     )?;
     {
-        let mut rows = c.prepare(
-            "select f.id,f.hash,g.approval from main.files f join main.grants g on g.fid=f.id",
-        )?;
+        // A single download needs just its parent grant. Listings and bundles
+        // still evaluate the entire catalogue against the live library.
+        let mut rows = c.prepare(if asset.is_some() {
+            "select f.id,f.hash,g.approval from main.files f join main.grants g on g.fid=f.id
+             where f.id=(select fid from main.items where id=?1)"
+        } else {
+            "select f.id,f.hash,g.approval from main.files f join main.grants g on g.fid=f.id where ?1 is null"
+        })?;
         let mut add = c.prepare("insert into available values(?)")?;
-        let mut rows = rows.query([])?;
+        let mut rows = rows.query([asset])?;
         while let Some(row) = rows.next()? {
             let fid: i64 = row.get(0)?;
             let sha: String = row.get(1)?;
             let grant: V = serde_json::from_str(&row.get::<_, String>(2)?)?;
-            if approved.get(sha.as_str()).copied() == Some(&grant)
+            if approved.get(sha.as_str()) == Some(&grant)
                 && check.exists(rusqlite::params![fid, sha])?
             {
                 add.execute([fid])?;
             }
         }
     }
-    public_groups(&c, &live)?;
+    if asset.is_none() {
+        public_groups(&c, &live)?;
+    }
     c.execute_batch("create temp view files as select f.id,path,hash,bytes,mtime,case when a.fid is null then 'withdrawn' else f.state end as state,issue from main.files f left join available a on a.fid=f.id;
  create temp view offers as select * from main.offers where id in(select offer from main.sources join available using(fid));
  pragma query_only=on;")?;
@@ -123,7 +149,7 @@ async fn read(Path(op): Path<String>, Query(q): Query<Params>) -> Reply {
     }
     let root = edition()?;
     let v = tokio::task::spawn_blocking(move || -> anyhow::Result<V> {
-        let c = public_db(&root)?;
+        let c = public_db(&root, None)?;
         if matches!(op.as_str(), "item" | "pages")
             && !allowed(&c, q.get("id").and_then(|s| s.parse().ok()).unwrap_or(0))?
         {
@@ -141,7 +167,11 @@ async fn read(Path(op): Path<String>, Query(q): Query<Params>) -> Reply {
 }
 type Asset = (PathBuf, String, String, String);
 fn lookup(dir: &std::path::Path, mode: &str, id: i64, n: u32) -> anyhow::Result<Option<Asset>> {
-    let c = public_db(dir)?;
+    // Bound concurrent database open/close churn in galleries. This guard
+    // runs on the blocking pool and never covers file streaming or rendering.
+    static LOOKUP: Mutex<()> = Mutex::new(());
+    let _guard = LOOKUP.lock().unwrap_or_else(|e| e.into_inner());
+    let c = public_db(dir, Some(id))?;
     let row = c
         .query_row(
             "select f.path,f.hash,i.member,i.ext,i.name,json_extract(i.attr,'$.terms')
@@ -276,7 +306,7 @@ async fn bundle(State(a): State<App>, Json(ids): Json<Vec<i64>>) -> Reply {
     }
     let dir = root.clone();
     let body = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<Vec<u8>>> {
-        let c = public_db(&dir)?;
+        let c = public_db(&dir, None)?;
         let mut seen = std::collections::HashSet::new();
         let mut size = 0i64;
         for &id in &ids {

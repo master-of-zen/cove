@@ -19,6 +19,7 @@ src.row_factory = sqlite3.Row
 db = lib.c
 CODES = {
     "by/4.0",
+    "by/3.0",
     "by-nc/3.0",
     "by-sa/3.0",
     "by-nc/4.0",
@@ -205,6 +206,20 @@ def add(g):
             source=g["source"],
             evidence=g["evidence"],
         )
+        if idx >= 0 and g.get("iconStyle"):
+            # Each contributor has a separate directory in the official ZIP.
+            # The collection-level attribution must not mask CC0 exceptions.
+            author = Path(n).parent.name
+            maker = g["contributors"][author]
+            icon = Path(n).stem
+            page = f"https://game-icons.net/1x1/{author}/{icon}.html"
+            title = icon.replace("-", " ").capitalize() + " · " + g["iconStyle"]
+            attrs["credit"] = f"{title}. Icons made by {maker}. Game-icons.net · {page}"
+            if author in g["cc0"]:
+                attrs.update(
+                    licence="CC0 1.0",
+                    terms="https://creativecommons.org/publicdomain/zero/1.0/",
+                )
         words = lib.words(
             " ".join(
                 [
@@ -216,7 +231,7 @@ def add(g):
                     g["language"],
                     g["system"],
                     g["genre"],
-                    licence,
+                    attrs["licence"],
                 ]
             )
         )
@@ -271,7 +286,12 @@ def add(g):
                 )
     # Keep the attribution page separate from the publisher's file URL.
     # itch.io issues temporary links, so use the stable project page there.
-    download = g["source"]
+    download = g.get("downloadUrl", g["source"])
+    if (
+        urlsplit(download).scheme != "https"
+        or urlsplit(download).hostname != urlsplit(g["source"]).hostname
+    ):
+        raise ValueError("Unexpected publisher download host")
     srd = re.fullmatch(
         r"(?:[A-Z]{2}_)?SRD_CC_v(5\.[12])(?:\.1)?(?:_[A-Z]{2})?\.pdf", name
     )
@@ -306,6 +326,46 @@ def add(g):
     print(name, len(entries), flush=True)
 
 
+def prepare_icons():
+    """Cache the reviewed, small PNG members with bounded parallel WebP encoding."""
+    import io
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image
+
+    cache = stage / ".atlas/cache"
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for path, digest, fid in db.execute("""select path,hash,f.id from files f
+                join grants g on f.id=g.fid where json_extract(g.approval,'$.iconStyle') is not null"""):
+            with zipfile.ZipFile(stage / path) as archive:
+
+                def cache_one(row, archive=archive, digest=digest):
+                    idx, name = row
+                    member = archive.infolist()[idx]
+                    if member.filename != name or member.file_size > 1024**2:
+                        raise ValueError("Unexpected icon")
+                    data = archive.read(member)
+                    key = f"{digest}_{idx}"
+                    with Image.open(io.BytesIO(data)) as im:
+                        if im.format != "PNG" or im.size != (512, 512):
+                            raise ValueError("Unexpected icon format")
+                        im.save(
+                            cache / (key + "_thumb1.webp"),
+                            "WEBP",
+                            lossless=True,
+                            method=0,
+                        )
+                    (cache / (key + ".png")).write_bytes(data)
+
+                files = db.execute(
+                    "select member,name from items where fid=? and member>=0 and ext='png'",
+                    (fid,),
+                ).fetchall()
+                if len(files) != 4180:
+                    raise ValueError("Icon archive changed, review the new inventory")
+                list(pool.map(cache_one, files))
+                print("Icon previews ready", path, flush=True)
+
+
 def build():
     lib.init()
     db.execute("create table grants(fid integer primary key, approval text not null)")
@@ -329,12 +389,16 @@ def build():
     )
     for g in grants:
         add(g)
+    if db.execute("select count(*) from grants").fetchone()[0] != len(grants):
+        raise ValueError("Missing approved original, keep the previous edition")
     db.commit()
     from map_tags import refresh
 
     refresh(db)
     import map_sets
+
     map_sets.refresh(db)
+    prepare_icons()
     # A thumbnail depends on the exact original and member, never on private
     # annotations. Reuse only thumbnails already in the previous public edition.
     old = (OUT / "current").resolve()
@@ -344,6 +408,8 @@ def build():
     ).fetchall():
         try:
             name = f"{r[1]}_{r[2]}_thumb1.webp"
+            if (stage / ".atlas/cache" / name).exists():
+                continue
             cached = old / ".atlas/cache" / name
             if (
                 old.parent == OUT

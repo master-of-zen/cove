@@ -258,6 +258,14 @@ for (k,v) in [("cache-control","private, no-store"),("referrer-policy","no-refer
             .unwrap_or(1337),
     ))
     .await?;
+    // Send small thumbnails immediately even when the HTTP headers and
+    // streamed body are separate writes on a reused connection.
+    use axum::serve::ListenerExt;
+    let listener = listener.tap_io(|stream| {
+        if let Err(e) = stream.set_nodelay(true) {
+            eprintln!("TCP_NODELAY: {e}");
+        }
+    });
     axum::serve(listener, router).await?;
     Ok(())
 }

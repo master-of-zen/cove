@@ -1265,3 +1265,7 @@ dialog button {
     gap: 2px;
   }
 }
+.pic.light-preview,
+.post-preview.light-preview img {
+  background: #fff;
+}

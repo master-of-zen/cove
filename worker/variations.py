@@ -40,6 +40,25 @@ def describe(who, pack, kind, member, name, ext):
     folder, _, file = name.replace("\\", "/").rpartition("/")
     if member < 0:
         folder = ""
+    if who == "Game-icons.net" and member == -1 and ext == "zip":
+        match = re.fullmatch(
+            r"Game Icons - ((?:Black|White) on (?:Transparent|White|Black))\.zip", file
+        )
+        if match:
+            return (who, pack, "archive"), "Game Icons · Full PNG collection", match[1]
+    if who == "Game-icons.net" and member >= 0 and ext == "png":
+        # The same icon name can be drawn by different contributors.
+        parts = folder.split("/")
+        if len(parts) == 5 and parts[0] == "icons" and parts[3] == "1x1":
+            colors = {
+                "000000": "Black",
+                "ffffff": "White",
+                "transparent": "Transparent",
+            }
+            if parts[1] in colors and parts[2] in colors:
+                label = f"{colors[parts[1]]} on {colors[parts[2]]}"
+                title = file[:-4].replace("-", " ").capitalize()
+                return (who, pack, parts[-1], file), title, label
     if who == "Forgotten Adventures":
         folder = FA_ROOT.sub("", folder + "/").rstrip("/")
     labels = []
@@ -71,7 +90,9 @@ def describe(who, pack, kind, member, name, ext):
                 + match[3]
             )
     if who == "dan qui dam" and (
-        match := re.fullmatch(r"(.+)_(gris|lines|color_page|color)", stem, re.IGNORECASE)
+        match := re.fullmatch(
+            r"(.+)_(gris|lines|color_page|color)", stem, re.IGNORECASE
+        )
     ):
         stem = match[1]
         labels.append(match[2].replace("_", " "))
@@ -134,7 +155,9 @@ def other_groups(rows):
             continue
         members.sort(
             key=lambda r: (
-                bool(r[2]) and "Day" not in r[2],
+                r[2] != "White on Black"
+                if key[0] == "Game-icons.net"
+                else bool(r[2]) and "Day" not in r[2],
                 r[2],
                 r[3] not in ("png", "pdf", "wav", "glb", "mp4"),
                 r[0],
@@ -170,7 +193,7 @@ def setup(db):
 
 def sync(db, maps):
     setup(db)
-    dirty = not db.execute("select 1 from variation_cache where version=2").fetchone()
+    dirty = not db.execute("select 1 from variation_cache where version=3").fetchone()
     if dirty:
         rows = db.execute("""select i.id,i.member,i.name,i.who,i.pack,i.ext,i.kind from items i
             join files f on i.fid=f.id where f.state='live' and i.kind!='Maps' and i.kind not glob 'Maps/*'""")
@@ -190,7 +213,7 @@ def sync(db, maps):
         )
         db.executemany("insert into mapsets values(?,?,?,?,?)", maps - old)
         if dirty:
-            db.execute("insert or replace into variation_cache values(2)")
+            db.execute("insert or replace into variation_cache values(3)")
 
 
 def save(db, payload):

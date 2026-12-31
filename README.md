@@ -16,6 +16,8 @@ Administrators can download **FreeReview.csv** from the export controls. The rep
 
 ## Public library
 
+Browse the [16 Endless Questing maps](https://37.27.250.150:1337/#collection/359721) and [Game-icons.net collection](https://37.27.250.150:1337/#collection/368676). The latter includes 4,180 icon designs, each available in four styles. A link like `#collection/359721` opens the collection containing that accessible item.
+
 Public browsing, search, previews, individual downloads and collections use a separate, reviewed catalogue. The licence selector narrows this collection. Open an item for the original source, credits and licence. **Download from Atlas** saves a local copy. The adjacent publisher link opens the original PDF or download page in a new tab. For itch.io, choose **Download Now** and look for the filename shown in Atlas. Individual maps link to their parent pack. Free listings in Discover also link to their publisher. Keep attribution and notices. Public bundles include CREDITS.txt.
 
 The public collection is for private games. Some licences limit commercial use, derivatives or how adaptations can be shared. See the [review ledger and publication process](licenses/README.md). Free prices, admin notes and new downloads never grant public visibility. The full private catalogue, AI image search, private metadata and administrative tools require sign-in. Public and privileged viewer preferences are stored separately.

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run with deploy/env on the NAS. VERIFY_BASE optionally names an already
+# verified edition. tests/public.py rejects missing or changed prior records.
+set -euo pipefail
+port=19446
+COVE_TEST_PORT=$port "$B/bin/cove-atlas" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+sleep 1
+kill -0 "$pid"
+ATLAS_URL="http://127.0.0.1:$port" CHECK_ALL=1 VERIFY_WORKERS="${VERIFY_WORKERS:-3}" \
+  "$B/venv/bin/python" -u tests/public.py

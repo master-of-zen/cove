@@ -1,0 +1,34 @@
+[
+  {
+    "id": "game-icons-png",
+    "cid": "game-icons-png",
+    "creator": "Game-icons.net",
+    "channel": "Direct",
+    "price": 0,
+    "url": "https://game-icons.net/",
+    "title": "Game Icons",
+    "category": "Assets",
+    "system": "System-neutral",
+    "genre": "All genres",
+    "language": "Language-neutral",
+    "keep": "CC BY 3.0 with CC0 exceptions",
+    "method": "Free publisher download",
+    "picture": ""
+  },
+  {
+    "id": "endless-questing-maps",
+    "cid": "endless-questing-maps",
+    "creator": "Endless Questing",
+    "channel": "Direct",
+    "price": 0,
+    "url": "https://endlessquesting.wordpress.com/map-gallery/",
+    "title": "Endless Questing Map Gallery",
+    "category": "Maps",
+    "system": "System-neutral",
+    "genre": "Fantasy",
+    "language": "Language-neutral",
+    "keep": "CC BY-SA 4.0",
+    "method": "Free publisher download",
+    "picture": ""
+  }
+]

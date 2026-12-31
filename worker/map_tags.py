@@ -71,6 +71,21 @@ def classify(name, pack="", genre="", edits=None):
             labels.add("region")
         if "goblin pit" in local:
             labels.add("dungeon")
+    # Visual review of the numbered maps in Endless Questing's gallery.
+    # Use the publisher's numbering because names alone omit grids and terrain.
+    if pack == "Endless Questing Map Gallery":
+        match = re.match(r"^(0[1-9]|1[0-6])\b", local)
+        if match:
+            number = int(match[1])
+            labels.update({"battle", "grid"})
+            if number in {2, 3, 13, 16}:
+                labels.add("building")
+            else:
+                labels.add("dungeon")
+            if number in {1, 4, 5, 6, 8, 9, 10, 12, 14}:
+                labels.add("cave")
+            if number in {1, 5}:
+                labels.add("water")
     if "derelict maps sampler" in text:
         labels.add("battle")
     if "scenery" in labels or "tiles" in labels:

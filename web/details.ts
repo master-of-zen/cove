@@ -31,6 +31,7 @@ function publisherDownload(o, item = null) {
   if (url.protocol !== "https:" || url.username || url.password) return "";
   const itch = url.hostname.endsWith(".itch.io");
   const pdf = /\.pdf$/i.test(url.pathname);
+  const direct = /\.(?:zip|png|jpg|jpeg|webp)$/i.test(url.pathname);
   const label =
     o.review?.badge === "Purchase required"
       ? "Check current price"
@@ -38,17 +39,20 @@ function publisherDownload(o, item = null) {
         ? "Download publisher PDF"
         : itch
           ? "Download from itch.io"
-          : "Publisher download page";
+          : direct
+            ? "Download from publisher"
+            : "Publisher download page";
   const file = o.downloadName || item?.path?.split("/").pop();
-  const hint = pdf
-    ? ""
-    : [
-        o.review?.badge ||
-          (itch ? "Use the free download option on itch.io." : ""),
-        file ? (item?.member >= 0 ? "Included in " : "Look for ") + file : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
+  const hint =
+    pdf || direct
+      ? ""
+      : [
+          o.review?.badge ||
+            (itch ? "Use the free download option on itch.io." : ""),
+          file ? (item?.member >= 0 ? "Included in " : "Look for ") + file : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
   return (
     '<div class="publisher"><a class="publisher-download" href="' +
     E(url.href) +
@@ -231,7 +235,9 @@ async function details(id) {
     heading(i.post || i.title, btn("back", "‹ Back")) +
     '<div class="columns"><section>' +
     (i.variations
-      ? '<button class="post-preview" data-a="expand" data-v="' +
+      ? '<button class="post-preview' +
+        (lightPreview(i) ? " light-preview" : "") +
+        '" data-a="expand" data-v="' +
         i.id +
         '" aria-label="Open full screen"><span>' +
         E(i.title) +

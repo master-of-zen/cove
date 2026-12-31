@@ -241,7 +241,8 @@ async function preview(i, el, t) {
   let measure = false,
     start,
     drag,
-    bg = 0;
+    bg = lightPreview(i) ? 3 : 0;
+  if (bg === 3) view.style.background = "#fff";
   let building = false;
   async function tiles() {
     if (!tiled || building) return;

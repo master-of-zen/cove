@@ -66,9 +66,22 @@ for sha, grant in grants.items():
             == f"https://media.dndbeyond.com/compendium-images/srd/{folder}/{grant['name']}"
         )
     else:
-        assert o["downloadUrl"] == grant["source"]
+        assert o["downloadUrl"] == grant.get("downloadUrl", grant["source"])
 for i in items:
     assert by_id[i["offer"]]["url"] == i["attr"]["source"]
+by_offer = {"open-" + h[:24]: g for h, g in grants.items()}
+icons = [i for i in items if i["who"] == "Game-icons.net" and i["member"] >= 0]
+assert len(icons) == 4 * 4180
+for i in icons:
+    g = by_offer[i["offer"]]
+    folder = Path(i["name"]).parent.name
+    assert g["contributors"][folder] in i["attr"]["credit"]
+    assert i["attr"]["licence"] == ("CC0 1.0" if folder in g["cc0"] else "CC BY 3.0")
+assert (
+    public("find?creator=Game-icons.net&kind=Assets&mode=mapsets&limit=1")["total"]
+    == 4180
+)
+assert public("find?creator=Endless+Questing&kind=Maps&limit=1")["total"] == 16
 assert public("find?scope=discover&cost=paid")["total"] == 0
 assert public("find?scope=discover&owned=missing")["total"] == 0
 # Several open Trilemma PDFs contain both words in the body or footer.

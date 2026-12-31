@@ -192,6 +192,11 @@ function setBadge(count) {
     "</b></span>"
   );
 }
+// Black line art needs a light surface in all four views, including the strip.
+const lightPreview = (i) =>
+  i.who === "Game-icons.net" &&
+  (i.label === "Black on Transparent" ||
+    i.name?.startsWith("icons/000000/transparent/"));
 function pic(i) {
   const src = i.info
     ? i.info.cover
@@ -199,7 +204,9 @@ function pic(i) {
       : i.info.picture?.replace("previews/", "picture/")
     : "asset/thumb/" + i.id;
   return (
-    '<span class="pic"><b>' +
+    '<span class="pic' +
+    (lightPreview(i) ? " light-preview" : "") +
+    '"><b>' +
     E(i.ext?.toUpperCase() || i.info?.channel) +
     "</b>" +
     (src ? '<img alt="" hidden data-src="' + E(src) + '">' : "") +
@@ -209,6 +216,8 @@ function pic(i) {
 function route() {
   if (/^#item\/\d+$/.test(location.hash))
     return { page: "Details", id: location.hash.slice(6) };
+  if (/^#collection\/\d+$/.test(location.hash))
+    return { page: "Library", collectionId: location.hash.slice(12) };
   const link = /^#(maps|discover-maps)(?:\/([a-z]+))?$/.exec(location.hash);
   if (link && (!link[2] || Object.hasOwn(mapTypes, link[2])))
     return {
@@ -489,6 +498,7 @@ function browseBar(mapMode = false) {
             "": "All licences",
             "Public domain": "Public domain",
             "CC0 1.0": "CC0 1.0",
+            "CC BY 3.0": "CC BY 3.0",
             "CC BY 4.0": "CC BY 4.0",
             "CC BY-ND 4.0": "CC BY-ND 4.0",
             "CC BY-SA 4.0": "CC BY-SA 4.0",
@@ -728,6 +738,21 @@ async function render() {
   };
   paint('<p class="note" role="status">Loading…</p>');
   try {
+    if (s.collectionId) {
+      const anchor = await read("item", { id: s.collectionId });
+      if (tick !== generation) return;
+      if (!anchor?.pack) throw Error("Collection unavailable");
+      return go(
+        {
+          page: "Library",
+          creator: anchor.who,
+          pack: anchor.pack,
+          label: anchor.pack + " · " + anchor.who,
+          maps: anchor.mapLabels ? 1 : undefined,
+        },
+        false,
+      );
+    }
     if (page === "Admin" && admin && !term) return paint(await dashboard());
     if (page === "Home" && !term) return paint(await home());
     if (page === "Details" && !term) {

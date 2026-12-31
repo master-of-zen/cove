@@ -253,6 +253,8 @@ def rows(fid, members, info, stamp):
         stem = Path(n).stem
         title = stem.replace("_", " ").strip()
         kind = category(n, e, cat)
+        if who == "Game-icons.net" and idx >= 0 and e == "png":
+            kind = "Assets"
         key = re.sub(
             r"^fa_(?:assets|tokens)(?:_webp)?/", "", n.rsplit(".", 1)[0].lower()
         )
@@ -360,6 +362,11 @@ def inventory():
             "insert or replace into settings values('catalog_stamp',?)",
             (str((WF / "source/catalogue.json").stat().st_mtime_ns),),
         )
+    # Direct publisher collections outside the original Wayfinder catalogue.
+    for offer in json.loads(Path("licenses/collections.json").read_text()):
+        meta[offer["id"]] = offer
+        c.execute("insert or ignore into offers values(?,?,?)",
+                  (offer["id"], offer["creator"], json.dumps(offer,ensure_ascii=False)))
     update_download_pages()
     for r in c.execute(
         "select id,info from offers where id in ('coc-investigators','coc-adventures','dnd-sheets')"

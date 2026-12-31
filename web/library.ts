@@ -1,147 +1,946 @@
-const $=(s:string,el=document)=>el.querySelector(s) as any, $$=(s:string,el=document)=>Array.from(el.querySelectorAll(s)) as any[]
-const E=(v:any)=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-const fmt=(v:number)=>Number(v).toLocaleString('en-US')
-const bytes=(v:number)=>v<1024?v+' B':v<1048576?(v/1024).toFixed(1)+' KB':v<1073741824?(v/1048576).toFixed(1)+' MB':(v/1073741824).toFixed(2)+' GB'
-const btn=(a,label,val='',css='link')=>'<button class="'+css+'" data-a="'+a+'" data-v="'+E(val)+'">'+E(label)+'</button>'
-const heading=(s,rest='',h=1)=>'<div class="title"><h'+h+'>'+E(s)+'</h'+h+'>'+rest+'</div>'
-const select=(k,values,chosen='')=>'<select aria-label="'+E(k)+'" data-filter="'+E(k)+'">'+Object.entries(values).map(([v,n])=>'<option value="'+E(v)+'" '+(v==chosen?'selected':'')+'>'+E(n)+'</option>').join('')+'</select>'
-const main=$('main'),nav=$('nav'),pop=$('#pop'),dialog=$('#settings'),q=$('#q')
-let token=sessionStorage.getItem('cove')||'',admin=false,meta:any={},prefs:any={},generation=0,rows=[],state:any={page:'Home'},back=[],timer,toastTimer,active,scopeOpen=false
-const defaults={stars:[],recent:[],hide:[],pins:[],order:[],saved:[],bookmarks:{},fold:[]}
-function toast(s){const t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,4400)}
-function fail(e){const d=dialog.open?dialog:pop.open?pop:null;if(!d)return toast(e.message||String(e));let o=$('output',d)||d.appendChild(document.createElement('output'));o.textContent=e.message||String(e)}
-window.addEventListener('unhandledrejection',e=>fail(e.reason))
-function exit(){sessionStorage.removeItem('cove');location.reload()}
-async function req(path:string,data?:any,raw=false){
- const headers:any={Authorization:'Bearer '+token}
- let body=data
- if(data!==undefined&&!(data instanceof Blob)&&!(data instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(data)}
- const r=await fetch('/api/'+path,{headers,method:data===undefined?'GET':'POST',body,cache:'no-store'})
- if(r.status===401&&path!=='login'){exit();throw Error('Sign in again')}
- if(!r.ok)throw Error((await r.text()).slice(0,150)||'Not available')
- return raw?r:r.json()
+const $ = (s: string, el = document) => el.querySelector(s) as any,
+  $$ = (s: string, el = document) =>
+    Array.from(el.querySelectorAll(s)) as any[];
+const E = (v: any) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const fmt = (v: number) => Number(v).toLocaleString("en-US");
+const bytes = (v: number) =>
+  v < 1024
+    ? v + " B"
+    : v < 1048576
+      ? (v / 1024).toFixed(1) + " KB"
+      : v < 1073741824
+        ? (v / 1048576).toFixed(1) + " MB"
+        : (v / 1073741824).toFixed(2) + " GB";
+const btn = (a, label, val = "", css = "link") =>
+  '<button class="' +
+  css +
+  '" data-a="' +
+  a +
+  '" data-v="' +
+  E(val) +
+  '">' +
+  E(label) +
+  "</button>";
+const heading = (s, rest = "", h = 1) =>
+  '<div class="title"><h' + h + ">" + E(s) + "</h" + h + ">" + rest + "</div>";
+const select = (k, values, chosen = "") =>
+  '<select aria-label="' +
+  E(k) +
+  '" data-filter="' +
+  E(k) +
+  '">' +
+  Object.entries(values)
+    .map(
+      ([v, n]) =>
+        '<option value="' +
+        E(v) +
+        '" ' +
+        (v == chosen ? "selected" : "") +
+        ">" +
+        E(n) +
+        "</option>",
+    )
+    .join("") +
+  "</select>";
+const main = $("main"),
+  nav = $("nav"),
+  pop = $("#pop"),
+  dialog = $("#settings"),
+  q = $("#q");
+let token = sessionStorage.getItem("cove") || "",
+  admin = false,
+  meta: any = {},
+  prefs: any = {},
+  generation = 0,
+  rows = [],
+  state: any = { page: "Home" },
+  back = [],
+  timer,
+  toastTimer,
+  active,
+  scopeOpen = false;
+const defaults = {
+  stars: [],
+  recent: [],
+  hide: [],
+  pins: [],
+  order: [],
+  saved: [],
+  bookmarks: {},
+  fold: [],
+};
+function toast(s) {
+  const t = $("#toast");
+  t.textContent = s;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 4400);
 }
-const read=(name,params={})=>req('read/'+name+'?'+new URLSearchParams(Object.entries(params).filter(([k,v])=>v!=null) as any))
-const save=()=>admin?req('admin/save',{key:'preferences',value:prefs}):localStorage.setItem('atlas-viewer',JSON.stringify(prefs))
-const blob=async path=>URL.createObjectURL(await (await req(path,undefined,true)).blob())
-const lazy=new IntersectionObserver(entries=>{for(let e of entries)if(e.isIntersecting){let im=e.target as HTMLImageElement;lazy.unobserve(im);queue.push(im)}pump()},{rootMargin:'100px'})
-let queue:HTMLImageElement[]=[],loading=0
-function pump(){while(loading<4&&queue.length){let im=queue.shift()!;if(!im.isConnected)continue;loading++
- blob(im.dataset.src).then(u=>{if(im.isConnected){im.src=u;im.hidden=false}else URL.revokeObjectURL(u)}).catch(()=>im.remove()).finally(()=>{loading--;pump()})}}
-function clear(el){for(const i of $$('[src^="blob:"]',el))URL.revokeObjectURL(i.src);for(const i of $$('img[data-src]',el))lazy.unobserve(i)}
-function replace(el,s){clear(el);el.innerHTML=s;for(const im of $$('img[data-src]',el))lazy.observe(im)}
-function pic(i){const src=i.info?i.info.picture?.replace('previews/','picture/'):'asset/thumb/'+i.id
- return '<span class="pic"><b>'+E(i.ext?.toUpperCase()||i.info?.channel)+'</b>'+(src?'<img alt="" hidden data-src="'+E(src)+'">':'')+'</span>'}
-let offers=new Map()
-function tile(i,line=false){
- const o=i.info;if(o)offers.set(o.id,i)
- return '<button class="'+(line?'line':'tile')+'" data-a="'+(o?'offer':'item')+'" data-v="'+E(o?.id||i.id)+'">'+pic(i)+'<span><strong>'+E(o?.title||i.title)+'</strong><small>'+E(o?o.creator+' · '+(o.price===0?'Free':o.price==null?'Price unknown':o.currency+' '+o.price)+(i.saved?' · '+i.saved+' saved':''):i.who+' · '+i.ext.toUpperCase()+(i.copies>1?' · '+i.copies+' variants':''))+'</small></span></button>'
+function fail(e) {
+  const d = dialog.open ? dialog : pop.open ? pop : null;
+  if (!d) return toast(e.message || String(e));
+  let o = $("output", d) || d.appendChild(document.createElement("output"));
+  o.textContent = e.message || String(e);
 }
-const grid=(arr,cl='')=>'<div class="grid '+cl+'">'+arr.map(v=>tile(v)).join('')+'</div>'
-const kindNames=['Maps','Adventures','Books','Tokens','Assets','Audio','3D models','Foundry','Packs']
-const sections=['Home','Library','Discover','Categories','Favourites','Recent','Folders','Collections']
-function names(){return [...new Set([...prefs.order,...sections,...kindNames,...meta.kinds.map(k=>k.kind),...(meta.taxonomy?.types||[])])]}
-function renderNav(){
- const links=(label,key,count='')=>'<button data-a="go" data-v="'+E(key)+'" '+(state.page===key?'aria-current="page" class="active"':'')+'>'+icon(key)+'<span>'+E(label)+'</span><small>'+count+'</small></button>'
- const group=(s,html)=>'<h3><button data-a="fold" data-v="'+s+'">'+(prefs.fold.includes(s)?'▸ ':'▾ ')+s+'</button></h3>'+(prefs.fold.includes(s)?'':html)
- let ordered=names().filter(k=>!prefs.hide.includes(k))
- const shortcuts=(a,k)=>a.map((v,j)=>btn(k,v.label,j,'')).join('')
- nav.innerHTML=ordered.filter(x=>sections.includes(x)).map(k=>links(k,k)).join('')+(prefs.pins.length?group('Pinned',shortcuts(prefs.pins,'pinned')):'')+group('Categories',ordered.filter(k=>!sections.includes(k)).map(k=>links(k,k,fmt(meta.kinds.find(m=>m.kind===k)?.n||0))).join(''))+(prefs.saved.length?group('Saved searches',shortcuts(prefs.saved,'saved')):'')+(admin?group('Administration',links('Manage Atlas','Admin')):'')+btn('custom','Customize sidebar','','edit')
+window.addEventListener("unhandledrejection", (e) => fail(e.reason));
+function exit() {
+  sessionStorage.removeItem("cove");
+  location.reload();
 }
-function go(next,remember=true){
- if(remember){back.push({state,y:scrollY});if(back.length>40)back.shift()}
- state=typeof next==='string'?{page:next}:next
- if(innerWidth<=780)document.body.classList.remove('fold')
- q.value=state.q||'';window.scrollTo(0,0);render()
+async function req(path: string, data?: any, raw = false) {
+  const headers: any = { Authorization: "Bearer " + token };
+  let body = data;
+  if (
+    data !== undefined &&
+    !(data instanceof Blob) &&
+    !(data instanceof FormData)
+  ) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(data);
+  }
+  const r = await fetch("/api/" + path, {
+    headers,
+    method: data === undefined ? "GET" : "POST",
+    body,
+    cache: "no-store",
+  });
+  if (r.status === 401 && path !== "login") {
+    exit();
+    throw Error("Sign in again");
+  }
+  if (!r.ok) throw Error((await r.text()).slice(0, 150) || "Not available");
+  return raw ? r : r.json();
 }
-async function previous(){let last=back.pop();state=last?.state||{page:'Home'};q.value=state.q||'';await render();scrollTo(0,last?.y||0)}
-const filters=()=>'<div class="fields">'+['any','exclude','creator','ext','pack','system','language','genre','tags','minMB','maxMB',...(meta.taxonomy?.fields||[])].map(k=>'<label>'+E(({any:'Any words',exclude:'Exclude',ext:'File format',tags:'Required tags',minMB:'Min. MB',maxMB:'Max. MB'})[k]||k)+'<input data-param="'+E(k)+'" value="'+E(state[k])+'"></label>').join('')+'</div><div class="row">'+btn('apply','Apply filters','','gold')+btn('clear','Reset')+btn('save','Save search')+'</div>'
-function browseBar(){
- const disc=state.page==='Discover'
- return '<div class="row">'+(disc?select('cost',{'':'Any price',free:'Free',paid:'Paid',unknown:'Unverified'},state.cost)+select('owned',{'':'Any availability',saved:'Saved files',missing:'Missing'},state.owned):select('view',{'':'Automatic',grid:'Gallery',books:'Bookshelf',table:'Table',maps:'Map viewer',folders:'Folders',collections:'Collections'},state.view)+select('originals',{'':'All entries',1:'Originals only'},state.originals)+select('mode',{'':'All files',equivalent:'Formats together',variants:'Group variants'},state.mode)+select('sort',{'':'Newest',name:'Name',size:'Largest'},state.sort)+btn('filter','Filters'))+btn('pin','Pin')+btn('save','Save search')+btn('similar','Image search')+btn('semantic','Semantic search')+'</div>'+(scopeOpen&&!disc?'<div class="panel">'+filters()+'</div>':'')
+const read = (name, params = {}) =>
+  req(
+    "read/" +
+      name +
+      "?" +
+      new URLSearchParams(
+        Object.entries(params).filter(([k, v]) => v != null) as any,
+      ),
+  );
+const save = () =>
+  admin
+    ? req("admin/save", { key: "preferences", value: prefs })
+    : localStorage.setItem("atlas-viewer", JSON.stringify(prefs));
+const blob = async (path) =>
+  URL.createObjectURL(await (await req(path, undefined, true)).blob());
+const lazy = new IntersectionObserver(
+  (entries) => {
+    for (let e of entries)
+      if (e.isIntersecting) {
+        let im = e.target as HTMLImageElement;
+        lazy.unobserve(im);
+        queue.push(im);
+      }
+    pump();
+  },
+  { rootMargin: "100px" },
+);
+let queue: HTMLImageElement[] = [],
+  loading = 0;
+function pump() {
+  while (loading < 4 && queue.length) {
+    let im = queue.shift()!;
+    if (!im.isConnected) continue;
+    loading++;
+    blob(im.dataset.src)
+      .then((u) => {
+        if (im.isConnected) {
+          im.src = u;
+          im.hidden = false;
+        } else URL.revokeObjectURL(u);
+      })
+      .catch(() => im.remove())
+      .finally(() => {
+        loading--;
+        pump();
+      });
+  }
 }
-const to=(name,text=name)=>btn('go',text,name)
-async function home(){
- const [newest,suggest,opened]=await Promise.all([read('find',{originals:1,limit:3}),read('find',{scope:'discover',owned:'missing',cost:'free',q:prefs.interest||'fantasy',limit:3}),read('find',prefs.recent.length?{ids:prefs.recent.slice(0,3).join(',')}:{kind:'Maps',originals:1,limit:3,sort:'name'})])
- const col=(name,list,page)=>'<section>'+heading(name,to(page,'See all ›'),2)+list.map(i=>tile(i,true)).join('')+'</section>'
- return heading(prefs.recent.length?'Recently opened':'Explore maps',to('Library','All library items ›'))+grid(opened.items,'recent')+'<div class="columns">'+col('New in the library',newest.items,'Library')+col('From Discover',suggest.items,'Discover')+'</div>'+(prefs.stars.length?'<br>'+heading('Favourites',to('Favourites','See all ›'),2)+grid((await read('find',{ids:prefs.stars.slice(0,3).join(',')})).items,'recent'):'')
+function clear(el) {
+  for (const i of $$('[src^="blob:"]', el)) URL.revokeObjectURL(i.src);
+  for (const i of $$("img[data-src]", el)) lazy.unobserve(i);
 }
-function table(arr){return '<div class="table"><table><tr><th>Title</th><th>Creator</th><th>Type</th><th>Size</th><th>Location</th></tr>'+arr.map(i=>'<tr><td>'+btn('item',i.title,i.id)+'</td><td>'+E(i.who)+'</td><td>'+E(i.ext)+'</td><td>'+bytes(i.size)+'</td><td>'+E(i.path)+'</td></tr>').join('')+'</table></div>'}
-let folderPaths=[],packs=[]
-async function render(){
- const tick=++generation, s=state, page=s.page, term=s.q||''
- renderNav()
- const paint=html=>{if(tick===generation)replace(main,html)}
- paint('<p class="note" role="status">Loading…</p>')
- try{
- if(page==='Admin'&&admin&&!term)return paint(await dashboard())
- if(page==='Home'&&!term)return paint(await home())
- if(page==='Details'&&!term)return paint(await details(s.id))
- if(page==='Categories'&&!term)return paint(heading('Categories')+meta.kinds.map(k=>'<div class="line">'+to(k.kind)+'<small>'+fmt(k.n)+'</small></div>').join(''))
- if((page==='Folders'||s.view==='folders')&&!term&&!s.folder){
- const files=await read('folders');folderPaths=[...new Set(files.map(f=>f.path.slice(0,f.path.lastIndexOf('/')+1)))];return paint(heading('Folders')+folderPaths.map((f,j)=>'<div>'+btn('folder',f||'Cove',j)+'</div>').join(''))}
- if((page==='Collections'||s.view==='collections')&&!term&&!s.pack){
- packs=await read('collections');return paint(heading('Collections')+packs.map((p,j)=>'<div class="line">'+btn('pack',p.pack,j)+'<small>'+E(p.who)+' · '+fmt(p.n)+'</small></div>').join(''))}
- const disc=page==='Discover',kind=names().includes(page)&&!sections.includes(page)?page:''
- const params:any={...s,scope:disc?'discover':'local',kind,limit:36}
- if(page==='Recent'||page==='Favourites')params.ids=(page==='Recent'?prefs.recent:prefs.stars).join(',')
- if(s.ids)params.ids=s.ids
- if(s.originals)params.originals=1
- if(s.mode&&s.group)delete params.mode
- const title=s.label||page
- const alt=disc?'Library':'Discover'
- const other=term?read('find',{q:term,scope:disc?'local':'discover',limit:3}):null
- const global=term&&(kind||s.folder||s.pack||s.fid)?read('find',{q:term,limit:1}):null
- let result=await read('find',params)
- if(tick!==generation)return
- rows=result.items
- const count=result.total,offset=+s.offset||0
- const pager='<div class="row">'+(offset?btn('offset','‹ Previous',Math.max(0,offset-36)):'')+'<small>'+fmt(count?offset+1:0)+'–'+fmt(Math.min(offset+36,count))+' of '+fmt(count)+'</small>'+(count>offset+36?btn('offset','Next ›',offset+36):'')+'</div>'
- const mode=s.view||(kind==='Books'||kind==='Adventures'?'books':'grid')
- let html=heading(title,btn('back','‹ Back'))+browseBar()+(s.ids?'<small>Ranked matches</small>':'')+pager
- const context=global?await global:null
- if(context)html+='<div class="row">'+btn('widen','Show all '+fmt(context.total)+' library results','Library')+'</div>'
- const altResult=other?await other:null
- if(other)html+='<div class="row"><small>Elsewhere in Atlas</small>'+btn('widen',alt+' ('+fmt(altResult.total)+')',alt)+'</div>'
- if(admin&&!disc&&count)html+='<div class="row">'+btn('bulk','Edit this page ('+rows.length+')')+btn('bundle','Download page as ZIP')+'</div>'
- else if(count&&!disc)html+=btn('bundle','Download page as ZIP')
- html+=count?(mode==='table'?table(rows):grid(rows,mode==='books'?'books':kind==='Tokens'||kind==='Assets'?'contain':'')):'<p class="note">No matches here. '+btn('clear','Clear filters')+'</p>'
- if(count>20)html+=pager
- if(altResult?.total)html+='<br>'+heading(alt,to(alt,'Browse'),2)+grid(altResult.items,'recent')
- paint(html);if(mode==='maps'&&rows.length)openItem(rows[0].id,true)
- }catch(e){paint('<p class="note">'+E(e.message)+' '+btn('refresh','Retry')+'</p>')}
+function replace(el, s) {
+  clear(el);
+  el.innerHTML = s;
+  for (const im of $$("img[data-src]", el)) lazy.observe(im);
 }
-function modal(name,html){replace(dialog,heading(name,btn('dismiss','Close'))+html);if(!dialog.open)dialog.showModal()}
-const act:any={
- go:v=>go(v),back:previous,dismiss:()=>dialog.close(),refresh:()=>init(),filter:()=>{scopeOpen=!scopeOpen;render()},
- clear:()=>{scopeOpen=false;go(state.page)},offset:v=>go({...state,offset:v}),widen:v=>go({page:v,q:q.value}),
- folder:v=>go({page:'Library',folder:folderPaths[v],label:folderPaths[v]}),
- pack:v=>go({page:'Library',pack:packs[v].pack,creator:packs[v].who,label:packs[v].pack}),
- apply:()=>{const n={...state,offset:0};for(let i of $$('[data-param]'))n[i.dataset.param]=i.value.trim();scopeOpen=false;go(n)},
- save:()=>bookmark('saved'),pin:()=>bookmark('pins'),saved:j=>go({...prefs.saved[j].state}),pinned:j=>go({...prefs.pins[j].state}),
- fold:k=>{toggle(prefs.fold,k);save();renderNav()},custom:custom,
- change:v=>{const [k,j]=v.split(':');if(k==='hide')toggle(prefs.hide,names()[+j]);else if(k==='up'||k==='down'){let arr=names(),y=+j+(k==='up'?-1:1);if(y>=0&&y<arr.length){arr.splice(y,0,...arr.splice(+j,1));prefs.order=arr}}else prefs[k].splice(+j,1);save();renderNav();custom()},
- resetNav:()=>{prefs.hide=[];prefs.order=[];prefs.fold=[];save();renderNav();custom()}
+function pic(i) {
+  const src = i.info
+    ? i.info.picture?.replace("previews/", "picture/")
+    : "asset/thumb/" + i.id;
+  return (
+    '<span class="pic"><b>' +
+    E(i.ext?.toUpperCase() || i.info?.channel) +
+    "</b>" +
+    (src ? '<img alt="" hidden data-src="' + E(src) + '">' : "") +
+    "</span>"
+  );
 }
-function custom(){
- modal('Customize sidebar',names().map((k,j)=>'<div class="row"><strong>'+E(k)+'</strong>'+btn('change',prefs.hide.includes(k)?'Show':'Hide','hide:'+j)+btn('change','↑','up:'+j)+btn('change','↓','down:'+j)+'</div>').join('')+['pins','saved'].map(k=>prefs[k].map((v,j)=>'<div>'+E(v.label)+' '+btn('change','Remove',k+':'+j)+'</div>').join('')).join('')+btn('resetNav','Reset navigation'))
+window.onhashchange = () => {
+  if (token && /^#item\/\d+$/.test(location.hash))
+    go({ page: "Details", id: location.hash.slice(6) });
+};
+let offers = new Map();
+function tile(i, line = false) {
+  const o = i.info;
+  if (o) offers.set(o.id, i);
+  return (
+    '<button class="' +
+    (line ? "line" : "tile") +
+    '" data-a="' +
+    (o ? "offer" : "item") +
+    '" data-v="' +
+    E(o?.id || i.id) +
+    '">' +
+    pic(i) +
+    "<span><strong>" +
+    E(o?.title || i.title) +
+    "</strong><small>" +
+    E(
+      o
+        ? o.creator +
+            " · " +
+            (o.price === 0
+              ? "Free"
+              : o.price == null
+                ? "Price unknown"
+                : o.currency + " " + o.price) +
+            (i.saved ? " · " + i.saved + " saved" : "")
+        : i.who +
+            " · " +
+            i.ext.toUpperCase() +
+            (i.copies > 1 ? " · " + i.copies + " variants" : ""),
+    ) +
+    "</small></span></button>"
+  );
 }
-function toggle(a,k){let i=a.indexOf(k);if(i<0)a.unshift(k);else a.splice(i,1)}
-function bookmark(k){let label=prompt('Shortcut name',state.q||state.label||state.page);if(label){prefs[k].push({label,state:{...state,offset:0}});save();renderNav()}}
-async function init(){
- meta=await read('catalog');admin=meta.admin
- prefs={...structuredClone(defaults),...(admin?meta.preferences:JSON.parse(localStorage.getItem('atlas-viewer')||'null'))}
- $('#login').hidden=true;$('#app').hidden=false;render()
+const grid = (arr, cl = "") =>
+  '<div class="grid ' + cl + '">' + arr.map((v) => tile(v)).join("") + "</div>";
+const kindNames = [
+  "Maps",
+  "Adventures",
+  "Books",
+  "Tokens",
+  "Assets",
+  "Audio",
+  "3D models",
+  "Foundry",
+  "Packs",
+];
+const sections = [
+  "Home",
+  "Library",
+  "Discover",
+  "Categories",
+  "Favourites",
+  "Recent",
+  "Folders",
+  "Collections",
+];
+function names() {
+  return [
+    ...new Set([
+      ...prefs.order,
+      ...sections,
+      ...kindNames,
+      ...meta.kinds.map((k) => k.kind),
+      ...(meta.taxonomy?.types || []),
+    ]),
+  ];
 }
-$('#login').onsubmit=async e=>{e.preventDefault();const f=e.target;try{const r=await req('login',Object.fromEntries(new FormData(f)));token=r.token;sessionStorage.setItem('cove',token);f.reset();await init()}catch(e){$('output',f).textContent=e.message}}
-$('#logout').onclick=async()=>{try{await req('logout',{})}finally{exit()}}
-$('#menu').onclick=()=>document.body.classList.toggle('fold')
-function searchNow(){clearTimeout(timer);let page=state.page;if(['Home','Admin','Categories','Details','Folders','Collections'].includes(page))page='Library';go({page,...(page===state.page?state:{}),q:q.value.trim(),offset:0,ids:undefined})}
-$('#search').onsubmit=e=>{e.preventDefault();searchNow()}
-q.oninput=()=>{clearTimeout(timer);timer=setTimeout(searchNow,340)}
-document.onchange=e=>{let i=e.target as HTMLInputElement;if(i.dataset.filter)go({...state,[i.dataset.filter]:i.value,offset:0})}
-document.onclick=async e=>{const el=(e.target as Element).closest('[data-a]') as HTMLElement;if(!el)return;let a=el.dataset.a;try{await act[a]?.(el.dataset.v,el,e)}catch(e){fail(e)}}
-document.onkeydown=e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return
- if(pop.open&&!dialog.open){if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();act.step(e.key==='ArrowLeft'?-1:1)}return}
- if(e.key==='/'&&!dialog.open&&!$('#app').hidden){e.preventDefault();q.focus();q.select()}}
-
+function renderNav() {
+  const links = (label, key, count = "") =>
+    '<button data-a="go" data-v="' +
+    E(key) +
+    '" ' +
+    (state.page === key ? 'aria-current="page" class="active"' : "") +
+    ">" +
+    icon(key) +
+    "<span>" +
+    E(label) +
+    "</span><small>" +
+    count +
+    "</small></button>";
+  const group = (s, html) =>
+    '<h3><button data-a="fold" data-v="' +
+    s +
+    '">' +
+    (prefs.fold.includes(s) ? "▸ " : "▾ ") +
+    s +
+    "</button></h3>" +
+    (prefs.fold.includes(s) ? "" : html);
+  let ordered = names().filter((k) => !prefs.hide.includes(k));
+  const shortcuts = (a, k) => a.map((v, j) => btn(k, v.label, j, "")).join("");
+  nav.innerHTML =
+    ordered
+      .filter((x) => sections.includes(x))
+      .map((k) => links(k, k))
+      .join("") +
+    (prefs.pins.length
+      ? group("Pinned", shortcuts(prefs.pins, "pinned"))
+      : "") +
+    group(
+      "Categories",
+      ordered
+        .filter((k) => !sections.includes(k))
+        .map((k) =>
+          links(k, k, fmt(meta.kinds.find((m) => m.kind === k)?.n || 0)),
+        )
+        .join(""),
+    ) +
+    (prefs.saved.length
+      ? group("Saved searches", shortcuts(prefs.saved, "saved"))
+      : "") +
+    (admin ? group("Administration", links("Manage Atlas", "Admin")) : "") +
+    btn("custom", "Customize sidebar", "", "edit");
+}
+function go(next, remember = true) {
+  if (remember) {
+    back.push({ state, y: scrollY });
+    if (back.length > 40) back.shift();
+  }
+  state = typeof next === "string" ? { page: next } : next;
+  if (innerWidth <= 780) document.body.classList.remove("fold");
+  q.value = state.q || "";
+  window.scrollTo(0, 0);
+  render();
+}
+async function previous() {
+  let last = back.pop();
+  state = last?.state || { page: "Home" };
+  q.value = state.q || "";
+  await render();
+  scrollTo(0, last?.y || 0);
+}
+const filters = () =>
+  '<div class="fields">' +
+  [
+    "any",
+    "exclude",
+    "creator",
+    "ext",
+    "pack",
+    "system",
+    "language",
+    "genre",
+    "tags",
+    "minMB",
+    "maxMB",
+    ...(meta.taxonomy?.fields || []),
+  ]
+    .map(
+      (k) =>
+        "<label>" +
+        E(
+          {
+            any: "Any words",
+            exclude: "Exclude",
+            ext: "File format",
+            tags: "Required tags",
+            minMB: "Min. MB",
+            maxMB: "Max. MB",
+          }[k] || k,
+        ) +
+        '<input data-param="' +
+        E(k) +
+        '" value="' +
+        E(state[k]) +
+        '"></label>',
+    )
+    .join("") +
+  '</div><div class="row">' +
+  btn("apply", "Apply filters", "", "gold") +
+  btn("clear", "Reset") +
+  btn("save", "Save search") +
+  "</div>";
+function browseBar() {
+  const disc = state.page === "Discover";
+  return (
+    '<div class="row">' +
+    (disc
+      ? select(
+          "cost",
+          {
+            "": "Any price",
+            free: "Free",
+            paid: "Paid",
+            unknown: "Unverified",
+          },
+          state.cost,
+        ) +
+        select(
+          "owned",
+          { "": "Any availability", saved: "Saved files", missing: "Missing" },
+          state.owned,
+        ) +
+        btn("filter", "Filters")
+      : select(
+          "view",
+          {
+            "": "Automatic",
+            grid: "Gallery",
+            books: "Bookshelf",
+            table: "Table",
+            maps: "Map viewer",
+            folders: "Folders",
+            collections: "Collections",
+          },
+          state.view,
+        ) +
+        select(
+          "originals",
+          { "": "All entries", 1: "Originals only" },
+          state.originals,
+        ) +
+        select(
+          "mode",
+          {
+            "": "All files",
+            equivalent: "Formats together",
+            variants: "Group variants",
+          },
+          state.mode,
+        ) +
+        select(
+          "sort",
+          { "": "Newest", name: "Name", size: "Largest" },
+          state.sort,
+        ) +
+        btn("filter", "Filters")) +
+    btn("pin", "Pin") +
+    btn("save", "Save search") +
+    btn("similar", "Image search") +
+    btn("semantic", "Semantic search") +
+    "</div>" +
+    (scopeOpen
+      ? '<div class="panel">' +
+        (disc
+          ? '<div class="fields">' +
+            [
+              "creator",
+              "category",
+              "system",
+              "language",
+              "genre",
+              "channel",
+              "maxPrice",
+            ]
+              .map(
+                (k) =>
+                  "<label>" +
+                  E(k === "maxPrice" ? "Maximum listed price" : k) +
+                  '<input data-param="' +
+                  k +
+                  '" value="' +
+                  E(state[k]) +
+                  '"></label>',
+              )
+              .join("") +
+            '</div><div class="row">' +
+            btn("apply", "Apply filters") +
+            btn("clear", "Reset") +
+            "</div>"
+          : filters()) +
+        "</div>"
+      : "")
+  );
+}
+const to = (name, text = name) => btn("go", text, name);
+async function home() {
+  const [newest, suggest, opened] = await Promise.all([
+    read("find", { originals: 1, limit: 3 }),
+    read("find", {
+      scope: "discover",
+      owned: "missing",
+      cost: "free",
+      q: prefs.interest || "fantasy",
+      limit: 3,
+    }),
+    read(
+      "find",
+      prefs.recent.length
+        ? { ids: prefs.recent.slice(0, 3).join(",") }
+        : { kind: "Maps", originals: 1, limit: 3, sort: "name" },
+    ),
+  ]);
+  const col = (name, list, page) =>
+    "<section>" +
+    heading(name, to(page, "See all ›"), 2) +
+    list.map((i) => tile(i, true)).join("") +
+    "</section>";
+  return (
+    heading(
+      prefs.recent.length ? "Recently opened" : "Explore maps",
+      to("Library", "All library items ›"),
+    ) +
+    grid(opened.items, "recent") +
+    '<div class="columns">' +
+    col("New in the library", newest.items, "Library") +
+    col("From Discover", suggest.items, "Discover") +
+    "</div>" +
+    (prefs.stars.length
+      ? "<br>" +
+        heading("Favourites", to("Favourites", "See all ›"), 2) +
+        grid(
+          (await read("find", { ids: prefs.stars.slice(0, 3).join(",") }))
+            .items,
+          "recent",
+        )
+      : "")
+  );
+}
+function table(arr) {
+  return (
+    '<div class="table"><table><tr><th>Title</th><th>Creator</th><th>Type</th><th>Size</th><th>Location</th></tr>' +
+    arr
+      .map(
+        (i) =>
+          "<tr><td>" +
+          btn("item", i.title, i.id) +
+          "</td><td>" +
+          E(i.who) +
+          "</td><td>" +
+          E(i.ext) +
+          "</td><td>" +
+          bytes(i.size) +
+          "</td><td>" +
+          E(i.path) +
+          "</td></tr>",
+      )
+      .join("") +
+    "</table></div>"
+  );
+}
+let folderPaths = [],
+  packs = [];
+async function render() {
+  const tick = ++generation,
+    s = state,
+    page = s.page,
+    term = s.q || "";
+  renderNav();
+  const paint = (html) => {
+    if (tick === generation) replace(main, html);
+  };
+  paint('<p class="note" role="status">Loading…</p>');
+  try {
+    if (page === "Admin" && admin && !term) return paint(await dashboard());
+    if (page === "Home" && !term) return paint(await home());
+    if (page === "Details" && !term) return paint(await details(s.id));
+    if (page === "Categories" && !term)
+      return paint(
+        heading("Categories") +
+          meta.kinds
+            .map(
+              (k) =>
+                '<div class="line">' +
+                to(k.kind) +
+                "<small>" +
+                fmt(k.n) +
+                "</small></div>",
+            )
+            .join(""),
+      );
+    if ((page === "Folders" || s.view === "folders") && !term && !s.folder) {
+      const files = await read("folders");
+      folderPaths = [
+        ...new Set(
+          files.map((f) => f.path.slice(0, f.path.lastIndexOf("/") + 1)),
+        ),
+      ];
+      return paint(
+        heading("Folders") +
+          folderPaths
+            .map((f, j) => "<div>" + btn("folder", f || "Cove", j) + "</div>")
+            .join(""),
+      );
+    }
+    if (
+      (page === "Collections" || s.view === "collections") &&
+      !term &&
+      !s.pack
+    ) {
+      packs = await read("collections");
+      return paint(
+        heading("Collections") +
+          packs
+            .map(
+              (p, j) =>
+                '<div class="line">' +
+                btn("pack", p.pack, j) +
+                "<small>" +
+                E(p.who) +
+                " · " +
+                fmt(p.n) +
+                "</small></div>",
+            )
+            .join(""),
+      );
+    }
+    const disc = page === "Discover",
+      kind = names().includes(page) && !sections.includes(page) ? page : "";
+    if (
+      !disc &&
+      s.mode === undefined &&
+      !s.group &&
+      !s.variant &&
+      !s.ids &&
+      page !== "Favourites" &&
+      page !== "Recent"
+    )
+      s.mode = prefs.mode || "";
+    const params: any = {
+      ...s,
+      scope: disc ? "discover" : "local",
+      kind,
+      limit: 36,
+    };
+    if (page === "Recent" || page === "Favourites")
+      params.ids = (page === "Recent" ? prefs.recent : prefs.stars).join(",");
+    if (s.ids) params.ids = s.ids;
+    if (s.originals) params.originals = 1;
+    if (s.mode && s.group) delete params.mode;
+    const title = s.label || page;
+    const alt = disc ? "Library" : "Discover";
+    const other = term
+      ? read("find", { q: term, scope: disc ? "local" : "discover", limit: 3 })
+      : null;
+    const global =
+      term && (kind || s.folder || s.pack || s.fid)
+        ? read("find", { q: term, limit: 1 })
+        : null;
+    let result = await read("find", params);
+    if (tick !== generation) return;
+    rows = result.items;
+    const count = result.total,
+      offset = +s.offset || 0;
+    const pager =
+      '<div class="row">' +
+      (offset ? btn("offset", "‹ Previous", Math.max(0, offset - 36)) : "") +
+      "<small>" +
+      fmt(count ? offset + 1 : 0) +
+      "–" +
+      fmt(Math.min(offset + 36, count)) +
+      " of " +
+      fmt(count) +
+      "</small>" +
+      (count > offset + 36 ? btn("offset", "Next ›", offset + 36) : "") +
+      "</div>";
+    const mode =
+      s.view || (kind === "Books" || kind === "Adventures" ? "books" : "grid");
+    let html =
+      heading(title, btn("back", "‹ Back")) +
+      browseBar() +
+      (s.ids ? "<small>Ranked matches</small>" : "") +
+      pager;
+    const context = global ? await global : null;
+    if (context)
+      html +=
+        '<div class="row">' +
+        btn(
+          "widen",
+          "Show all " + fmt(context.total) + " library results",
+          "Library",
+        ) +
+        "</div>";
+    const altResult = other ? await other : null;
+    if (other)
+      html +=
+        '<div class="row"><small>Elsewhere in Atlas</small>' +
+        btn("widen", alt + " (" + fmt(altResult.total) + ")", alt) +
+        "</div>";
+    if (admin && !disc && count)
+      html +=
+        '<div class="row">' +
+        btn("bulk", "Edit this page (" + rows.length + ")") +
+        btn("bundle", "Download page as ZIP") +
+        "</div>";
+    else if (count && !disc) html += btn("bundle", "Download page as ZIP");
+    html += count
+      ? mode === "table"
+        ? table(rows)
+        : grid(
+            rows,
+            mode === "books"
+              ? "books"
+              : kind === "Tokens" || kind === "Assets"
+                ? "contain"
+                : "",
+          )
+      : '<p class="note">No matches here. ' +
+        btn("clear", "Clear filters") +
+        "</p>";
+    if (count > 20) html += pager;
+    if (altResult?.total)
+      html +=
+        "<br>" +
+        heading(alt, to(alt, "Browse"), 2) +
+        grid(altResult.items, "recent");
+    paint(html);
+    if (mode === "maps" && rows.length) openItem(rows[0].id, true);
+  } catch (e) {
+    paint(
+      '<p class="note">' +
+        E(e.message) +
+        " " +
+        btn("refresh", "Retry") +
+        "</p>",
+    );
+  }
+}
+function modal(name, html) {
+  replace(dialog, heading(name, btn("dismiss", "Close")) + html);
+  if (!dialog.open) dialog.showModal();
+}
+const act: any = {
+  pref: () => {
+    prefs.interest = $("#interest").value.trim();
+    prefs.mode = $("#prefMode").value;
+    save();
+    dialog.close();
+    go("Home");
+  },
+  go: (v) => go(v),
+  back: previous,
+  dismiss: () => dialog.close(),
+  refresh: () => init(),
+  filter: () => {
+    scopeOpen = !scopeOpen;
+    render();
+  },
+  clear: () => {
+    scopeOpen = false;
+    go(state.page);
+  },
+  offset: (v) => go({ ...state, offset: v }),
+  widen: (v) => go({ page: v, q: q.value }),
+  folder: (v) =>
+    go({ page: "Library", folder: folderPaths[v], label: folderPaths[v] }),
+  pack: (v) =>
+    go({
+      page: "Library",
+      pack: packs[v].pack,
+      creator: packs[v].who,
+      label: packs[v].pack,
+    }),
+  apply: () => {
+    const n = { ...state, offset: 0 };
+    for (let i of $$("[data-param]")) n[i.dataset.param] = i.value.trim();
+    scopeOpen = false;
+    go(n);
+  },
+  save: () => bookmark("saved"),
+  pin: () => bookmark("pins"),
+  saved: (j) => go({ ...prefs.saved[j].state }),
+  pinned: (j) => go({ ...prefs.pins[j].state }),
+  fold: (k) => {
+    toggle(prefs.fold, k);
+    save();
+    renderNav();
+  },
+  custom: custom,
+  change: (v) => {
+    const [k, j] = v.split(":");
+    if (k === "hide") toggle(prefs.hide, names()[+j]);
+    else if (k === "up" || k === "down") {
+      let arr = names(),
+        y = +j + (k === "up" ? -1 : 1);
+      if (y >= 0 && y < arr.length) {
+        arr.splice(y, 0, ...arr.splice(+j, 1));
+        prefs.order = arr;
+      }
+    } else prefs[k].splice(+j, 1);
+    save();
+    renderNav();
+    custom();
+  },
+  resetNav: () => {
+    prefs.hide = [];
+    prefs.order = [];
+    prefs.fold = [];
+    save();
+    renderNav();
+    custom();
+  },
+};
+function custom() {
+  modal(
+    "Customize sidebar",
+    '<label>Home recommendations<input id=interest value="' +
+      E(prefs.interest || "fantasy") +
+      '"></label><label>Default grouping<select id=prefMode>' +
+      [
+        ["", "All entries"],
+        ["equivalent", "Equivalent formats"],
+        ["variants", "Variants"],
+      ]
+        .map(
+          ([v, l]) =>
+            '<option value="' +
+            v +
+            '" ' +
+            (prefs.mode === v ? "selected" : "") +
+            ">" +
+            l +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      btn("pref", "Apply preferences") +
+      "<hr>" +
+      names()
+        .map(
+          (k, j) =>
+            '<div class="row"><strong>' +
+            E(k) +
+            "</strong>" +
+            btn(
+              "change",
+              prefs.hide.includes(k) ? "Show" : "Hide",
+              "hide:" + j,
+            ) +
+            btn("change", "↑", "up:" + j) +
+            btn("change", "↓", "down:" + j) +
+            "</div>",
+        )
+        .join("") +
+      ["pins", "saved"]
+        .map((k) =>
+          prefs[k]
+            .map(
+              (v, j) =>
+                "<div>" +
+                E(v.label) +
+                " " +
+                btn("change", "Remove", k + ":" + j) +
+                "</div>",
+            )
+            .join(""),
+        )
+        .join("") +
+      btn("resetNav", "Reset navigation"),
+  );
+}
+function toggle(a, k) {
+  let i = a.indexOf(k);
+  if (i < 0) a.unshift(k);
+  else a.splice(i, 1);
+}
+function bookmark(k) {
+  let label = prompt("Shortcut name", state.q || state.label || state.page);
+  if (label) {
+    prefs[k].push({ label, state: { ...state, offset: 0 } });
+    save();
+    renderNav();
+  }
+}
+async function init() {
+  meta = await read("catalog");
+  admin = meta.admin;
+  prefs = {
+    ...structuredClone(defaults),
+    ...(admin
+      ? meta.preferences
+      : JSON.parse(localStorage.getItem("atlas-viewer") || "null")),
+  };
+  if ($("#app").hidden && /^#item\/\d+$/.test(location.hash))
+    state = { page: "Details", id: location.hash.slice(6) };
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  render();
+}
+$("#login").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    const r = await req("login", Object.fromEntries(new FormData(f)));
+    token = r.token;
+    sessionStorage.setItem("cove", token);
+    f.reset();
+    await init();
+  } catch (e) {
+    $("output", f).textContent = e.message;
+  }
+};
+$("#logout").onclick = async () => {
+  try {
+    await req("logout", {});
+  } finally {
+    exit();
+  }
+};
+$("#menu").onclick = () => document.body.classList.toggle("fold");
+function searchNow() {
+  clearTimeout(timer);
+  let page = state.page;
+  if (
+    [
+      "Home",
+      "Admin",
+      "Categories",
+      "Details",
+      "Folders",
+      "Collections",
+    ].includes(page)
+  )
+    page = "Library";
+  go({
+    page,
+    ...(page === state.page ? state : {}),
+    q: q.value.trim(),
+    offset: 0,
+    ids: undefined,
+  });
+}
+$("#search").onsubmit = (e) => {
+  e.preventDefault();
+  searchNow();
+};
+q.oninput = () => {
+  clearTimeout(timer);
+  timer = setTimeout(searchNow, 340);
+};
+document.onchange = (e) => {
+  let i = e.target as HTMLInputElement;
+  if (i.dataset.filter)
+    go({ ...state, [i.dataset.filter]: i.value, offset: 0 });
+};
+document.onclick = async (e) => {
+  const el = (e.target as Element).closest("[data-a]") as HTMLElement;
+  if (!el) return;
+  let a = el.dataset.a;
+  try {
+    await act[a]?.(el.dataset.v, el, e);
+  } catch (e) {
+    fail(e);
+  }
+};
+document.onkeydown = (e) => {
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement
+  )
+    return;
+  if (pop.open && !dialog.open) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      act.step(e.key === "ArrowLeft" ? -1 : 1);
+    }
+    return;
+  }
+  if (e.key === "/" && !dialog.open && !$("#app").hidden) {
+    e.preventDefault();
+    q.focus();
+    q.select();
+  }
+};

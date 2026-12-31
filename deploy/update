@@ -1,0 +1,18 @@
+#!/bin/bash
+# Run on the NAS as me with deploy/env deploy/update
+set -euo pipefail
+test -d "$B/private"
+cargo build --release --locked -j 4
+"$B/venv/bin/python" worker/backup.py
+"$B/venv/bin/python" worker/catalog.py
+deploy/build-web
+install -m755 "$B/target/release/cove-atlas" "$B/bin/new"
+cp -p "$B/bin/cove-atlas" "$B/bin/previous"
+mv "$B/bin/new" "$B/bin/cove-atlas"
+if ! sudo -n systemctl restart cove@web || ! curl --retry-connrefused --retry 3 -fsS -o /dev/null http://127.0.0.1:1337/; then
+ install -m755 "$B/bin/previous" "$B/bin/undo"
+ mv "$B/bin/undo" "$B/bin/cove-atlas"
+ sudo -n systemctl restart cove@web
+ exit 1
+fi
+sudo -n systemctl restart cove@{vision,text,pairs,index,fetch}

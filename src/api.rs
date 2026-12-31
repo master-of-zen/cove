@@ -37,7 +37,7 @@ fn list(c: &Connection, sql: &str, args: &[String]) -> anyhow::Result<Vec<V>> {
 }
 fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let mut args: Vec<String> = vec![];
-    let mut cond = vec!["f.state='live'".to_string()];
+    let mut cond = vec!["i.fid not in (select id from files where state!='live')".to_string()];
     let q = text(p, "q").trim();
     let limit = if num(p, "limit") == 0 {
         42
@@ -50,6 +50,21 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         for w in q.split_whitespace().take(10) {
             sql.push_str(" and lower(info) like ?");
             args.push(format!("%{}%", w.to_lowercase()))
+        }
+        for k in [
+            "creator", "category", "system", "language", "genre", "channel",
+        ] {
+            if !text(p, k).is_empty() {
+                sql.push_str(&format!(
+                    " and instr(lower(json_extract(info,'$.{k}')), lower(?))>0"
+                ));
+                args.push(text(p, k).to_owned());
+            }
+        }
+        if let Ok(n) = text(p, "maxPrice").parse::<f64>() {
+            if n.is_finite() && n >= 0. {
+                sql.push_str(&format!(" and json_extract(info,'$.price')<={n}"))
+            }
         }
         match text(p, "cost") {
             "free" => sql.push_str(" and json_extract(info,'$.price')=0"),
@@ -112,7 +127,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     if !any.is_empty() {
         clause.push(format!("({})", any.join(" OR ")))
     }
-    let join = "items i join files f on f.id=i.fid".to_string();
+    let join = "items i";
     if !clause.is_empty() {
         cond.push("i.id in (select rowid from search where search match ? union select iid from pages where pages match ?)".into());
         args.extend([clause.join(" AND "), clause.join(" AND ")]);
@@ -131,7 +146,14 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         ("pack", "i.pack"),
     ] {
         if !text(p, k).is_empty() {
-            if k == "kind" {
+            if k == "kind"
+                && taxonomy["types"].as_array().is_some_and(|a| {
+                    a.iter().any(|s| {
+                        s.as_str()
+                            .is_some_and(|x| x.starts_with(&format!("{}/", text(p, k))))
+                    })
+                })
+            {
                 cond.push("(i.kind=? or instr(i.kind,?||'/')=1)".into());
                 args.push(text(p, k).to_owned());
             } else {
@@ -157,8 +179,13 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             .filter(|s| !s.is_empty())
             .take(10)
         {
-            cond.push("instr(lower(coalesce((select value from json_each(i.edited) where key=?),(select value from offers o,json_each(o.info) where o.id=i.offer and key=?),'')),lower(?))>0".into());
-            args.extend([k.into(), k.into(), term.into()]);
+            if matches!(k, "system" | "language" | "genre") {
+                cond.push("((i.offer in (select o.id from offers o,json_each(o.info) j where j.key=? and instr(lower(j.value),lower(?))>0) and (i.edited='{}' or not exists(select 1 from json_each(i.edited) where key=?))) or (i.edited!='{}' and exists(select 1 from json_each(i.edited) where key=? and instr(lower(value),lower(?))>0)))".into());
+                args.extend([k.into(), term.into(), k.into(), k.into(), term.into()]);
+            } else {
+                cond.push("i.edited!='{}' and exists(select 1 from json_each(i.edited) where key=? and instr(lower(value),lower(?))>0)".into());
+                args.extend([k.into(), term.into()]);
+            }
         }
     }
     for (k, op) in [("minMB", ">="), ("maxMB", "<=")] {
@@ -175,7 +202,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         cond.push("i.member=-1".into())
     }
     if !text(p, "folder").is_empty() {
-        cond.push("instr(f.path,?)=1".into());
+        cond.push("i.fid in (select id from files where instr(path,?)=1)".into());
         args.push(text(p, "folder").to_owned())
     }
     let ids: Vec<_> = text(p, "ids")
@@ -219,7 +246,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let rows = list(
         c,
         &format!(
-            "select i.id,i.title,i.name,i.kind,i.size,i.who,i.fid,i.member,i.ext,i.attr,i.edited,i.pack,i.grp,i.variant,i.offer,f.path,{columns} {from} order by {order} limit {limit} offset {offset}"
+            "select i.id,i.title,i.name,i.kind,i.size,i.who,i.fid,i.member,i.ext,i.attr,i.edited,i.pack,i.grp,i.variant,i.offer,(select path from files where id=i.fid) path,{columns} {from} order by {order} limit {limit} offset {offset}"
         ),
         &args,
     )?;
@@ -229,7 +256,7 @@ fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<
     match name {
         "find" => search(c, p),
         "catalog" => Ok(
-            json!({"kinds":list(c,"select kind,count(*) n from items i join files f on f.id=i.fid where f.state='live' group by kind order by n desc",&[])?,"offers":list(c,"select count(*) n,count(distinct creator) people from offers",&[])?,"files":list(c,"select count(*) n,sum(bytes) bytes from files where state='live'",&[])?,"taxonomy":setting(c,"taxonomy")?,"preferences":if admin{setting(c,"preferences")?}else{V::Null},"admin":admin}),
+            json!({"kinds":list(c,"select kind,count(*) n from items i where i.fid not in(select id from files where state!='live') group by kind order by n desc",&[])?,"offers":list(c,"select count(*) n,count(distinct creator) people from offers",&[])?,"files":list(c,"select count(*) n,sum(bytes) bytes from files where state='live'",&[])?,"taxonomy":setting(c,"taxonomy")?,"preferences":if admin{setting(c,"preferences")?}else{V::Null},"admin":admin}),
         ),
         "item" => {
             let id = num(p, "id");
@@ -352,9 +379,29 @@ async fn asset(
 ) -> Reply {
     if !matches!(
         kind.as_str(),
-        "file" | "thumb" | "preview" | "media" | "page" | "scene" | "wave" | "document"
+        "file" | "thumb" | "preview" | "media" | "page" | "scene" | "wave" | "document" | "tile"
     ) {
         return Err(BAD);
+    }
+    if matches!(kind.as_str(), "thumb" | "preview" | "page" | "tile") {
+        let mode = kind.clone();
+        let n = num(&p, "page").clamp(1, 20000);
+        let cached=tokio::task::spawn_blocking(move ||->anyhow::Result<Option<PathBuf>>{
+            let c=db()?;
+            let row=c.query_row("select f.hash,i.member from items i join files f on i.fid=f.id where f.state='live' and i.id=?",[id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).optional()?;
+            if let Some((hash,member))=row{
+                let cache=base().join("cache");
+                let path=if mode=="tile" {
+                    let dir=cache.join(format!("{hash}_{member}_tiles"));
+                    if n==1{dir.join("size.json")}else{dir.join(format!("map_files/0/{}_{}.webp",(n-2)%128,(n-2)/128))}
+                }else{cache.join(format!("{hash}_{member}_{mode}{n}.webp"))};
+                if hash.len()==64 && hash.bytes().all(|x|x.is_ascii_hexdigit()) && path.is_file() && !path.is_symlink(){return Ok(Some(path))}
+            }
+            Ok(None)
+        }).await.map_err(err)?.map_err(err)?;
+        if let Some(path) = cached {
+            return serve(path, r, false).await;
+        }
     }
     let _permit = a.work.acquire().await.map_err(err)?;
     let data = worker(
@@ -495,4 +542,64 @@ pub fn routes() -> Router<App> {
         .route("/admin/save", post(save))
         .route("/asset/{kind}/{id}", get(asset))
         .route("/picture/{name}", get(picture))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(r#"
+            create table settings(k,v);
+            insert into settings values('taxonomy','{"aliases":{"castle":"замок"},"types":["Maps/City"]}');
+            create table files(id primary key,path,state);
+            insert into files values(1,'kept.zip','live'),(2,'removed.zip','trash');
+            create table sources(offer,fid);
+            insert into sources values('other',1);
+            create table items(id integer primary key, fid, member,name,title,kind,ext,size,who,pack,offer,grp,variant,edited,attr,stamp);
+            insert into items values
+            (1,1,0,'a.png','Castle','Maps/City','png',25,'A','B','first','g','v','{"tags":"fog, river"}','{}',1),
+            (2,1,1,'b.png','Orc','Tokens','png',15,'A','B','first','h','w','{}','{}',1),
+            (3,2,0,'c.png','Castle','Maps/City','png',40,'A','B','other','g','v','{}','{}',1);
+            create virtual table search using fts5(title);
+            insert into search(rowid,title) select id,title from items;
+            create virtual table pages using fts5(iid unindexed,page unindexed,body);
+            insert into pages values(2,1,'sword');
+            create table offers(id,creator,info);
+            insert into offers values('first','A','{"title":"Castle","creator":"A","price":4}'),
+            ('other','A','{"title":"Fog","creator":"A","price":0}');
+        "#).unwrap();
+        c
+    }
+    fn find(params: &[(&str, &str)]) -> V {
+        let p = params
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        search(&fixture(), &p).unwrap()
+    }
+    #[test]
+    fn bilingual_nested_category_excludes_trash() {
+        let r = find(&[("q", "замок"), ("kind", "Maps"), ("tags", "fog,river")]);
+        assert_eq!(r["total"], 1);
+        assert_eq!(r["items"][0]["id"], 1);
+        assert_eq!(find(&[("q", "sword")])["items"][0]["id"], 2);
+    }
+    #[test]
+    fn alternate_offer_and_ranked_ids() {
+        let r = find(&[("offer", "other"), ("ids", "2,3,1")]);
+        assert_eq!(r["total"], 2);
+        assert_eq!(r["items"][0]["id"], 2);
+        assert_eq!(find(&[("ids", "")])["total"], 0);
+    }
+    #[test]
+    fn price_does_not_imply_acquisition() {
+        let r = find(&[("scope", "discover"), ("maxPrice", "2"), ("owned", "saved")]);
+        assert_eq!(r["total"], 1);
+        assert_eq!(r["items"][0]["info"]["title"], "Fog");
+        assert_eq!(
+            find(&[("scope", "discover"), ("owned", "missing")])["total"],
+            1
+        );
+    }
 }

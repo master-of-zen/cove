@@ -1,0 +1,8 @@
+beautifulsoup4==4.15.0
+libarchive-c==5.3
+numpy==2.6.0
+Pillow==13.0.0
+requests==2.34.2
+# Comparative test only
+onnxruntime==1.32.0
+tokenizers==0.22.2

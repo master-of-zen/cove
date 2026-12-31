@@ -1,5 +1,57 @@
-<!doctype html><html lang="en"><head><meta charset=utf-8><title>Cove Atlas</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#060d10"><link rel=icon href="/spirit-sunrise.svg"><link rel=stylesheet href="/style.css"><script type=module src="/app.js"></script></head>
-<body><form id="login"><img src="spirit-sunrise.svg" alt=""><h1>Cove Atlas</h1><p>Your private tabletop library</p><label>Sign in as<select name=role><option value=viewer>Viewer</option><option value=admin>Administrator</option></select></label><label>Password<input name=password type=password autocomplete="current-password" required></label><button class=gold>Enter library →</button><output role=alert></output></form>
-<div id=app hidden><header><button id=menu aria-label="Toggle sidebar">☰</button><button class=brand data-a="go" data-v="Home"><img src="/spirit-sunrise.svg" alt="">Cove Atlas</button><form id=search><label for=q aria-label="Search">⌕</label><input id=q type=search placeholder="Search Library and Discover…" autocomplete=off><kbd>/</kbd></form><button id=logout>Sign out</button></header>
-<div id=layout><nav aria-label="Navigation"></nav><main></main></div></div>
-<dialog id=pop></dialog><dialog id=settings></dialog><div id=toast role=status hidden></div></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cove Atlas</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#060d10" />
+    <link rel="icon" href="/spirit-sunrise.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <form id="login">
+      <img src="spirit-sunrise.svg" alt="" />
+      <h1>Cove Atlas</h1>
+      <p>Your private tabletop library</p>
+      <label
+        >Sign in as<select name="role">
+          <option value="viewer">Viewer</option>
+          <option value="admin">Administrator</option>
+        </select></label
+      ><label
+        >Password<input
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required /></label
+      ><button class="gold">Enter library →</button
+      ><output role="alert"></output>
+    </form>
+    <div id="app" hidden>
+      <header>
+        <button id="menu" aria-label="Toggle sidebar">☰</button
+        ><button class="brand" data-a="go" data-v="Home">
+          <img src="/spirit-sunrise.svg" alt="" />Cove Atlas
+        </button>
+        <form id="search">
+          <label for="q" aria-label="Search">⌕</label
+          ><input
+            id="q"
+            type="search"
+            placeholder="Search Library and Discover…"
+            autocomplete="off"
+          /><kbd>/</kbd>
+        </form>
+        <button id="logout">Sign out</button>
+      </header>
+      <div id="layout">
+        <nav aria-label="Navigation"></nav>
+        <main></main>
+      </div>
+    </div>
+    <dialog id="pop"></dialog>
+    <dialog id="settings"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+[Unit]
+Description=Private Atlas reverse tunnel
+After=network-online.target cove@web.service
+RequiresMountsFor=/home/me/NAS/Cove
+[Service]
+User=me
+ExecStart=/usr/bin/ssh -F /dev/null -NT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o UserKnownHostsFile=/home/me/NAS/Cove/.atlas/private/relay_hosts -o ExitOnForwardFailure=yes -o ServerAliveInterval=25 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i /home/me/NAS/Cove/.atlas/private/relay -R 127.0.0.1:14337:127.0.0.1:1337 cove-relay@37.27.250.150
+Restart=always
+RestartSec=12
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+StandardError=append:/home/me/NAS/Cove/.atlas/logs/relay.log
+[Install]
+WantedBy=multi-user.target

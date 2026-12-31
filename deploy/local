@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launch from the PC. No changes to desktop config, private keys or disks.
+set -eu
+if systemctl --user is-active --quiet cove-local.service;then exit 0;fi
+systemd-run --user --unit=cove-local --collect -p StandardError=null -p StandardOutput=null -p Restart=always -p RestartSec=15 /usr/bin/ssh -NT -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:1337:127.0.0.1:1337 me@192.168.1.127

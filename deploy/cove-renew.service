@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew Cove IP certificate and check remaining time
+[Service]
+Type=oneshot
+ExecStart=/opt/cove-edge/venv/bin/certbot renew --cert-name cove-ip --no-random-sleep-on-renew --quiet --deploy-hook "/usr/bin/systemctl restart cove-edge.service"
+ExecStartPost=/usr/bin/openssl x509 -in /etc/letsencrypt/live/cove-ip/cert.pem -noout -checkend 129600
+ExecStopPost=/bin/sh -c 'if [ "$$SERVICE_RESULT" != success ]; then logger -p daemon.alert "Cove certificate renewal failed or expires in less than 36 hours"; fi'

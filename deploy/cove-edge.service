@@ -1,0 +1,19 @@
+[Unit]
+Description=Cove HTTPS gateway
+After=network-online.target
+[Service]
+DynamicUser=yes
+StateDirectory=cove-edge
+Environment=HOME=/var/lib/cove-edge
+LoadCredential=key:/etc/letsencrypt/live/cove-ip/privkey.pem
+LoadCredential=chain:/etc/letsencrypt/live/cove-ip/fullchain.pem
+ExecStart=/opt/cove-edge/caddy run --config /opt/cove-edge/Caddyfile --adapter caddyfile
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

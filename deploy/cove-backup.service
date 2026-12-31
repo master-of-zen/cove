@@ -1,0 +1,12 @@
+[Unit]
+Description=Snapshot and verify Cove metadata
+RequiresMountsFor=/home/me/NAS/Cove
+[Service]
+Type=oneshot
+User=me
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/home/me/NAS/Cove/cove/deploy/env /home/me/NAS/Cove/.atlas/venv/bin/python worker/backup.py
+StandardOutput=append:/home/me/NAS/Cove/.atlas/logs/backup.log
+StandardError=inherit
+UMask=0077

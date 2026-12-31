@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+py="$B/venv/bin/python"
+case "$1" in
+ web) exec "$B/bin/cove-atlas";;
+ model) exec nice -n 8 deploy/model;;
+ vision|text|pairs) exec nice -n 12 "$py" worker/semantic.py "$1";;
+ index) while true;do "$py" worker/maintenance.py; sleep 60;done;;
+ fetch) exec nice -n 10 "$py" worker/acquire.py loop;;
+ *) exit 1;;
+esac

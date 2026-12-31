@@ -1,0 +1,23 @@
+[Unit]
+Description=Cove Atlas %i
+RequiresMountsFor=/home/me/NAS/Cove
+After=network-online.target
+[Service]
+User=me
+WorkingDirectory=/home/me/NAS/Cove/cove
+ExecStart=/home/me/NAS/Cove/cove/deploy/env deploy/run %i
+Restart=always
+RestartSec=15
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/me/NAS/Cove
+Environment=HOME=/home/me/NAS/Cove/.atlas
+MemoryMax=5G
+TasksMax=180
+StandardOutput=append:/home/me/NAS/Cove/.atlas/logs/%i.log
+StandardError=inherit
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,29 @@
+{
+ admin off
+ auto_https off
+ servers {
+  protocols h1 h2
+  timeouts {
+   read_header 10s
+   idle 90s
+  }
+ }
+}
+https://37.27.250.150:1337 {
+ bind 37.27.250.150
+ tls {$CREDENTIALS_DIRECTORY}/chain {$CREDENTIALS_DIRECTORY}/key
+ header {
+  -Server
+  X-Content-Type-Options nosniff
+  Referrer-Policy no-referrer
+  X-Frame-Options DENY
+ }
+ reverse_proxy 127.0.0.1:14337 {
+  header_up -Cookie
+  header_down -Set-Cookie
+  transport http {
+   dial_timeout 5s
+   response_header_timeout 120s
+  }
+ }
+}

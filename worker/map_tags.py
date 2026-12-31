@@ -54,7 +54,8 @@ twilight = {
 def classify(name, pack="", genre="", edits=None):
     edits = edits or {}
     local = words(name + " " + str(edits.get("tags", "")))
-    text = local + " " + words(pack)
+    # A map without props or a background is still a playable map.
+    text = re.sub(r"\bno (?:props|background)\b", "", local) + " " + words(pack)
     labels = {k for k, expr in patterns.items() if expr.search(text)}
     if patterns["space"].search(words(genre)):
         labels.add("space")

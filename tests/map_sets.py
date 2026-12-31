@@ -88,6 +88,21 @@ def test_master_downloads():
     assert {row[2] for row in posts} == {"Swamp"}
     assert posts[-1][3].endswith("PDF")
 
+    sets = [
+        dict(variant(i, label, ext), who="Czepeku")
+        for i, label, ext in [
+            (7, "Autumn · Gridless", "jpeg"),
+            (8, "Original · Night · Gridless", "jpg"),
+            (9, "Original · Day · Grid", "png"),
+            (10, "Original · Day · Gridless", "jpeg"),
+            (11, "Original · Day · Animated", "webm"),
+        ]
+    ]
+    combined = list(map_sets.groups(uploads + sets))
+    assert combined[:5] == posts
+    assert [r[0] for r in combined[5:]] == [10, 9, 8, 7, 11]
+    assert combined[0][1] != combined[5][1]
+
 
 if __name__ == "__main__":
     test_master_downloads()

@@ -52,6 +52,10 @@ for key, row in by_key.items():
     )
     assert found == live.get(key, {}) and len(found) == int(row["Saved originals"]), key
     released = grants.intersection(found)
+    if key.startswith("cze-"):
+        assert found and not released, key
+        assert row["Publisher download"] == offers[key]["url"]
+        assert "redistribution" in row["Other rights evidence"]
     approved.update(released)
     assert (
         len(released) == int(row["Public originals"]) == offers[key]["review"]["public"]
@@ -59,6 +63,12 @@ for key, row in by_key.items():
     if released:
         assert row["Reviewed licences"] and row["Public credits and source"]
 assert approved == grants
+
+# The Czepeku release is private. Guest Discover links go to the publisher.
+czepeku = {
+    sha for key, files in live.items() if key.startswith("cze-") for sha in files
+}
+assert len(czepeku) == 2008 and czepeku.isdisjoint(grants)
 for row in rows("Queue.csv"):
     assert row["Record ID"] not in live, "Obsolete offer-level hold"
 print(

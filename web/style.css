@@ -1278,3 +1278,43 @@ dialog button {
 .post-preview.light-preview img {
   background: #fff;
 }
+
+.source-guide {
+  padding-block: 14px;
+}
+.source-guide p {
+  max-width: 76ch;
+  color: var(--muted);
+}
+.source-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+  margin-block: 18px;
+}
+.source-links a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 6px;
+  background: var(--slate);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.source-links a:is(:hover, :focus-visible) {
+  border-color: var(--gold);
+}
+.source-links strong {
+  color: var(--cream);
+  font-size: 19px;
+}
+.source-links small {
+  color: var(--teal);
+}
+.source-links span {
+  color: var(--muted);
+  font-size: 15px;
+}

@@ -2,6 +2,14 @@
 
 The public shelf is curated for free downloads and personal, noncommercial games. Each entry in [reviewed.json](reviewed.json) approves exactly one SHA-256 and its specific evidence and credits. A creator, a zero price, a membership, checkout access or a private-game permission alone cannot authorize public hosting. These checks rely on the licence notices supplied by the publishers. They cannot establish ownership of every third-party element. No endorsement by the publishers is implied.
 
+## Czepeku
+
+Czepeku’s [commercial licence](https://www.czepeku.com/blog/commercial-use-licence) excludes standalone rehosting. I found no separate grant to redistribute the individual maps in these free packs. Keep the files and previews out of the guest library. The [public guide](https://37.27.250.150:1337/#czepeku) links to the [welcome pack](https://www.czepeku.com/), [Free RPG Day](https://discover.czepeku.com/free-rpg-day-2026/), [Holiday Crawl](https://www.czepeku.com/holiday-crawl-2026) and 16 creator posts. Email signup, event access or Patreon access may be required. The creator controls availability.
+
+The NAS archive retains 33 original ZIPs, 1,281 individual Drive files and 40 individual map files from two mixed releases. The private library groups 1,999 still maps and nine animated maps into 61 posts. Two holiday packs repeated 120 files from earlier releases. The private variant index links each shared checksum to both sources. Scenes, props, tokens and other artists’ separate contributions are excluded from map posts. Shared viewer access includes downloads, so restrict it to people entitled to the materials.
+
+Use `tests/czepeku.cjs` for browser checks. The publisher links contain no Drive folder IDs, email tracking URLs or signed download links.
+
 ## Scope of the expanded edition
 
 The current edition contains 1,066 approved originals and 24,176 separately downloadable archive members. Those 25,242 search results include both the source archives and their contents. Two archive-only offerings contain STL models and nonmusical dice recordings. They display a ZIP label.

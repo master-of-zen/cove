@@ -17,6 +17,10 @@ assert {"region", "hex"} <= m.classify("World - Hex.jpg")
 assert {"cave", "ice", "battle"} <= m.classify("Glacial cave [25x25].png")
 assert "city" in m.classify("місто над річкою.png")
 assert "dungeon" not in m.classify("Dungeon Tileset")
+for omitted in ("Props", "Background"):
+    tags = m.classify(f"Morgue · Battle Map · No · {omitted} · Gridless.jpeg")
+    assert {"battle", "gridless"} <= tags and not tags & {"tiles", "scenery"}
+    assert "battle" not in m.classify(f"Battle Map {omitted}")
 assert {"battle", "city", "gridless"} <= m.classify(
     "village-gridless.png", "", edits={"tags": "map:battle, map:city"}
 )

@@ -213,7 +213,146 @@ function pic(i) {
     "</span>"
   );
 }
+// Public references only. Never include attachment links or private file metadata.
+const czepekuSources = [
+  [
+    "Welcome pack",
+    "Email signup",
+    "https://www.czepeku.com/",
+    "Morgue · Academy Monorail · Abyssal (Ship) · Crystal Mire Research Station · Cyberpunk Streets · Starship Graveyard · Magical Tannery · Frozen Tombs · Cathedral of the Eight Interior · Tomb of Sand · Swamp Graveyard · Coral Throne",
+  ],
+  [
+    "Free RPG Day 2026",
+    "Email signup",
+    "https://discover.czepeku.com/free-rpg-day-2026/",
+    "The Battlehammer (Ship) · Cyberpunk Electronics Shop · Junker Port · Academy Plaza · Marble Quarry · Viking Longhouse · Jungle Treasure Trove · Execution Square · Dragonlands Fort · Bismuth Labyrinth",
+  ],
+  [
+    "Holiday Crawl 2026",
+    "Play to unlock",
+    "https://www.czepeku.com/holiday-crawl-2026",
+    "Shimmering Port · Apocalyptic Fuel Station · Haunted Hollow · Crystal Mire Research Station · Ancient City · Hyperdrive Fleet · Drow Manor · Fighter Bay · Sacred Ballcourt · The Battlehammer · Mellow Marshland Mill · Candy Castle & Academy",
+  ],
+  [
+    "Free map pack",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/free-taster-58691012",
+    "Abandoned Mine Entrance · Blue Dragon Lair · City Rooftop Chase · Colossus Port · Crossroads · Deep Sea Organ · Harpy Cove · Magic Forest · Ogre Queen Feast · Winter Fortress",
+  ],
+  [
+    "Remains of Advanced Society",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/free-sci-fi-maps-133098357",
+    "Gridded sci-fi battlemaps",
+  ],
+  [
+    "Zahuatil Ruins",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/jungle-temple-78756630",
+    "Ruins 01 and 04 with Borough Bound",
+  ],
+  [
+    "Antlion Canyon",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/antlion-canyon-28484291",
+    "Desert canyon by day and night",
+  ],
+  [
+    "Behold the Tarrasque",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/behold-tarrasque-32598921",
+    "Full organ map and individual rooms",
+  ],
+  [
+    "Cavern of the Venom Queen",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/cavern-of-venom-29457617",
+    "Spider Dungeon in digital and print sizes",
+  ],
+  [
+    "Burrow of the Albino Werecrocodiles",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/tsh-adventure-of-37295575",
+    "Spider Dungeon • Bloody Cave",
+  ],
+  [
+    "Drakescale Peak",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/drakescale-peak-30357365",
+    "Red Claw Brewery",
+  ],
+  [
+    "Griffon Nest",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/team-superhydra-55572725",
+    "Cliff Village",
+  ],
+  [
+    "Lost City of Hearth",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/discover-and-of-31868622",
+    "Couatl Temple · The Venerable Swordsman",
+  ],
+  [
+    "Rise of the Factions",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/rise-of-factions-57651002",
+    "Clockwork Dragon Lair",
+  ],
+  [
+    "Shards of the Storm",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/shards-of-storm-41668533",
+    "Dragon Battle",
+  ],
+  [
+    "The Skeleton Key",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/team-superhydra-34163330",
+    "Forest · Islands · Mine · Monastery",
+  ],
+  [
+    "Tether",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/tether-mystery-31007867",
+    "Skirvin Manor",
+  ],
+  [
+    "Titan’s Heir",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/team-superhydra-36496947",
+    "Temple of Grihoo",
+  ],
+  [
+    "Secret Sailor Lair",
+    "Patreon",
+    "https://www.patreon.com/czepeku/posts/secret-sailor-83843357",
+    "Empty Sky • Day and night",
+  ],
+];
+function publisherGuide(term = "") {
+  const query = term.trim().toLowerCase().replace(/\bczepeku\b/g, "").trim();
+  const entries = czepekuSources.filter(([name, , , maps]) =>
+    (name + " " + maps).toLowerCase().includes(query),
+  );
+  if (!entries.length) return "";
+  return (
+    '<section class="source-guide" aria-label="Czepeku publisher links">' +
+    heading("Free maps from Czepeku", "", 2) +
+    '<p>Open the creator’s page to get the files. Some packs require an email signup or Patreon access. ' +
+    '<a href="https://www.czepeku.com/blog/commercial-use-licence" target="_blank" rel="noopener noreferrer">Czepeku’s licence</a> does not grant Atlas permission to host standalone copies.</p>' +
+    '<div class="source-links">' +
+    entries.map(([name, access, href, maps]) =>
+      '<a target="_blank" rel="noopener noreferrer" href="' + E(href) +
+      '"><small>' + E(access) + ' ↗</small><strong>' + E(name) +
+      '</strong><span>' + E(maps) + '</span></a>',
+    ).join("") + "</div></section>"
+  );
+}
+
 function route() {
+  if (location.hash === "#czepeku")
+    return { page: "Maps", q: "Czepeku" };
   if (/^#item\/\d+$/.test(location.hash))
     return { page: "Details", id: location.hash.slice(6) };
   if (/^#collection\/\d+$/.test(location.hash))
@@ -909,6 +1048,15 @@ async function render() {
         btn("bundle", "Download page as ZIP") +
         "</div>";
     else if (count && !disc) html += btn("bundle", "Download page as ZIP");
+    const guide =
+      !token && !offset && (disc || page === "Library" || page === "Maps")
+        ? /\bczepeku\b/i.test(term) || (!count && term.trim().length >= 4)
+          ? publisherGuide(term)
+          : !term && (disc || page === "Maps") && !s.maptype && !s.terrain && !s.grid
+            ? '<p class="publisher"><a href="#czepeku">Czepeku · Free downloads from the creator →</a></p>'
+            : ""
+        : "";
+    html += guide;
     html += count
       ? mode === "table"
         ? table(rows)
@@ -920,9 +1068,11 @@ async function render() {
                 ? "contain"
                 : "",
           )
-      : '<p class="note">No matches here. ' +
-        btn("clear", "Clear filters") +
-        "</p>";
+      : guide && term
+        ? ""
+        : '<p class="note">No matches here. ' +
+          btn("clear", "Clear filters") +
+          "</p>";
     if (count) html += pagination(count, offset, size, "Bottom");
     if (altResult?.total)
       html +=
@@ -1150,7 +1300,10 @@ async function init() {
         )),
   };
   if (prefs.mode === "variants") prefs.mode = "mapsets";
-  if ($("#app").hidden) state = route() || state;
+  if ($("#app").hidden) {
+    state = route() || state;
+    q.value = state.q || "";
+  }
   $("#login").hidden = true;
   $("#app").hidden = false;
   render();
@@ -1229,6 +1382,11 @@ document.onchange = (e) => {
     go({ ...state, [i.dataset.filter]: i.value, offset: 0 });
 };
 document.onclick = async (e) => {
+  if ((e.target as Element).closest('a[href="#czepeku"]') &&
+      location.hash === "#czepeku" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    return go(route());
+  }
   const el = (e.target as Element).closest("[data-a]") as HTMLElement;
   if (!el) return;
   let a = el.dataset.a;

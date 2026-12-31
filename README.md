@@ -16,6 +16,8 @@ Administrators can download **FreeReview.csv** from the export controls. The rep
 
 ## Public library
 
+[Find free Czepeku maps](https://37.27.250.150:1337/#czepeku) opens the creator’s download guide for guests. Sign in to your private library and open the same link to browse the grouped maps. The original downloads and two CSV indexes are under `../.atlas/originals/Czepeku/`. The public guide contains only titles and links to publisher pages. See the [licence review](licenses/README.md#czepeku).
+
 [Hell or High Water](https://37.27.250.150:1337/#item/377184) and [On the Brink](https://37.27.250.150:1337/#item/377218) have D&D 5e and Pathfinder 2e editions. Select a system below the preview. For 5e, try [Root of the Rot](https://37.27.250.150:1337/#item/376977). Browse [battle maps](https://37.27.250.150:1337/#maps/battle) or open [Swamp Camp](https://37.27.250.150:1337/#item/377117) to switch between 60 renders. For [2-Minute Tabletop maps](https://37.27.250.150:1337/#item/376855), open a map to switch between the original images and any printable PDFs. Download one file or all variants, or follow the publisher link for the free pack.
 
 Browse [Roy Bijster’s fantasy maps](https://37.27.250.150:1337/#collection/376775), [Vampiric Manor](https://37.27.250.150:1337/#collection/376496) and [Boarding Party’s 14 decks](https://37.27.250.150:1337/#collection/376573). Open the [2025](https://37.27.250.150:1337/#item/376507) or [2026](https://37.27.250.150:1337/#item/376508) dungeon anthology for ten short adventures in each.

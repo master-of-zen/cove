@@ -17,7 +17,20 @@ from media import item, make
 src = sqlite3.connect((HOME / "data/atlas.db").as_uri() + "?mode=ro", uri=True)
 src.row_factory = sqlite3.Row
 db = lib.c
-CODES = {"by/4.0", "by-nc/3.0", "by-sa/3.0", "by-nc/4.0", "by-nc-nd/4.0"}
+CODES = {
+    "by/4.0",
+    "by-nc/3.0",
+    "by-sa/3.0",
+    "by-nc/4.0",
+    "by-nc-nd/4.0",
+    "by-nd/4.0",
+    "by-sa/4.0",
+    "by-nc-sa/4.0",
+    "zero/1.0",
+    "public-domain",
+}
+PICTURES = {"jpg", "jpeg", "png", "webp"}
+PACKS = {"zip", "rar", "7z"}
 
 
 def add(g):
@@ -28,7 +41,7 @@ def add(g):
         re.fullmatch("[a-f0-9]{64}", h)
         and lib.allowed(name)
         and Path(name).name == name
-        and lib.ext(name) in ("pdf", "zip")
+        and lib.ext(name) in PICTURES | PACKS | {"pdf", "dd2vtt", "txt", "md"}
         and code in CODES
         and g["credit"].strip()
         and g["evidence"].strip()
@@ -63,7 +76,7 @@ def add(g):
         (fid, json.dumps(g, sort_keys=True, ensure_ascii=False)),
     )
     display = dest.stem.replace("_", " ")
-    if g["system"] == "D&D 5e":
+    if g["source"] == "https://www.dndbeyond.com/srd":
         display = (
             "D&D SRD " + re.search(r"v[0-9.]+", dest.stem)[0] + " · " + g["language"]
         )
@@ -71,21 +84,81 @@ def add(g):
         display = "Пройдисвіт"
     licence = "CC " + code.replace("/", " ").upper()
     link = "https://creativecommons.org/licenses/" + code + "/"
+    if code == "zero/1.0":
+        licence = "CC0 1.0"
+        link = "https://creativecommons.org/publicdomain/zero/1.0/"
+    if code == "public-domain":
+        licence = "Public domain"
+        link = g["source"]
     oid = "open-" + h[:24]
     entries = [(-1, name, s.st_size)]
+    if lib.ext(name) in PACKS - {"zip"}:
+        import libarchive
+
+        with libarchive.file_reader(str(dest)) as a:
+            for j, member in enumerate(a):
+                if member.isdir:
+                    continue
+                n = member.pathname
+                if (
+                    not member.isfile
+                    or not lib.allowed(n)
+                    or lib.ext(n) not in PICTURES | {"txt", "pdf"}
+                    or not 0 < member.size <= 2**31
+                ):
+                    raise ValueError("Unexpected member")
+                if lib.ext(n) != "txt":
+                    entries.append((j, n, member.size))
     if dest.suffix.lower() == ".zip":
+        # An approved archive may include design sources alongside its images.
+        # Keep those in the original download only, never serve as separate previews.
+        enclosed = set(g.get("enclosed", []))
+        if not enclosed <= {
+            "psd",
+            "afphoto",
+            "afdesign",
+            "eps",
+            "stl",
+            "wav",
+            "asd",
+            "svg",
+            "ai",
+            "tmx",
+            "tsx",
+            "otf",
+            "ttf",
+        }:
+            raise ValueError("Unsupported bundled format")
+        hidden = set()
         with zipfile.ZipFile(dest) as z:
-            if any(
-                not m.is_dir()
-                and (
-                    not lib.allowed(m.filename)
-                    or lib.ext(m.filename) not in {"jpg", "png", "pdf", "dd2vtt", "txt"}
-                    or m.flag_bits & 1
-                )
-                for m in z.infolist()
-            ):
-                raise ValueError("Unexpected archive member")
-        entries.extend(m for m in lib.contents(dest) if lib.ext(m[1]) != "txt")
+            for idx, m in enumerate(z.infolist()):
+                if m.is_dir():
+                    continue
+                n = m.filename
+                if m.flag_bits & 1 or (m.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError("Unsafe ZIP entry")
+                # Reviewed AppleDouble sidecars stay inside the publisher's ZIP.
+                # Never expose them as assets, extract them to disk or change indices.
+                if (
+                    g.get("appleDouble") is True
+                    and n.startswith("__MACOSX/")
+                    and lib.allowed(n.replace("/._", "/"))
+                    and Path(n).name.startswith("._")
+                    and 0 < m.file_size <= 256
+                    and z.read(m).startswith(b"\x00\x05\x16\x07")
+                ):
+                    hidden.add(idx)
+                    continue
+                if (
+                    not lib.allowed(n)
+                    or lib.ext(n) not in PICTURES | {"pdf", "dd2vtt", "txt"} | enclosed
+                ):
+                    raise ValueError("Unexpected archive member")
+        entries.extend(
+            m
+            for m in lib.contents(dest)
+            if m[0] not in hidden and lib.ext(m[1]) not in enclosed | {"txt"}
+        )
     cover = None
     for idx, n, size in entries:
         # Never copy personal titles, file locations, tags, predictions or notes.
@@ -96,17 +169,23 @@ def add(g):
             raise ValueError("Index mismatch")
         i = row["id"]
         ext = lib.ext(n)
-        kind = g["kind"] if idx < 0 else "Maps" if ext != "pdf" else "Books"
+        kind = (
+            g["kind"]
+            if idx < 0
+            else g.get("memberKind", "Maps")
+            if ext != "pdf"
+            else "Books"
+        )
         title = display if idx < 0 else Path(n).stem.replace("_", " ")
         if idx >= 0 and idx and ext in ("png", "jpg", "dd2vtt", "pdf"):
-            if g["licence"] == "by-nc-nd/4.0":
+            if g["creator"] == "Derelict Maps":
                 label = (
                     " ".join(title.split("-")[2:]).replace("100ppc", "").strip().title()
                 )
                 title = display + " · " + (label or ext.upper())
             else:
                 title += " · " + Path(n).parent.name
-        if cover is None and (ext in ("jpg", "png") or idx < 0 and ext == "pdf"):
+        if cover is None and (ext in PICTURES or idx < 0 and ext == "pdf"):
             cover = i
         if idx >= 0 and "night" not in title.lower() and "-day-100ppc" in n:
             cover = i
@@ -178,7 +257,7 @@ def add(g):
                 "insert into pages values(?,?,?)",
                 ((i, k + 1, t[:100000]) for k, t in enumerate(page_text)),
             )
-            if g["system"] == "D&D 5e":
+            if g["source"] == "https://www.dndbeyond.com/srd":
                 legal = " ".join(page_text[0].split())
                 end = legal.find("creativecommons.org")
                 if end < 0:
@@ -207,7 +286,7 @@ def add(g):
         method="Original download",
         url=g["source"],
         downloadUrl=download,
-        downloadName=name,
+        downloadName=g.get("downloadName", name),
         keep=licence,
         terms=link,
         credit=g["credit"],
@@ -251,10 +330,30 @@ def build():
     for g in grants:
         add(g)
     db.commit()
+    from map_tags import refresh
+
+    refresh(db)
+    # A thumbnail depends on the exact original and member, never on private
+    # annotations. Reuse only thumbnails already in the previous public edition.
+    old = (OUT / "current").resolve()
     for r in db.execute(
-        "select id from items where ext in ('png','jpg','pdf','zip') order by member"
+        """select i.id,f.hash,i.member from items i join files f on f.id=i.fid
+        where i.ext in ('png','jpg','jpeg','webp','pdf','zip','rar','7z','dd2vtt') order by i.fid,i.member"""
     ).fetchall():
         try:
+            name = f"{r[1]}_{r[2]}_thumb1.webp"
+            cached = old / ".atlas/cache" / name
+            if (
+                old.parent == OUT
+                and old.name.startswith("edition-")
+                and cached.is_file()
+                and cached.resolve() == cached
+            ):
+                try:
+                    os.link(cached, stage / ".atlas/cache" / name)
+                    continue
+                except OSError:
+                    pass
             make(item(r[0]), "thumb")
         except Exception as e:
             print("Unavailable preview", r[0], type(e).__name__, flush=True)

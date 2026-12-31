@@ -198,9 +198,20 @@ function pic(i) {
     "</span>"
   );
 }
-window.onhashchange = () => {
+function route() {
   if (/^#item\/\d+$/.test(location.hash))
-    go({ page: "Details", id: location.hash.slice(6) });
+    return { page: "Details", id: location.hash.slice(6) };
+  const link = /^#(maps|discover-maps)(?:\/([a-z]+))?$/.exec(location.hash);
+  if (link && (!link[2] || Object.hasOwn(mapTypes, link[2])))
+    return {
+      page: link[1] === "maps" ? "Maps" : "Discover",
+      maps: 1,
+      maptype: link[2] || "",
+    };
+}
+window.onhashchange = () => {
+  const next = route();
+  if (next) go(next);
 };
 let offers = new Map();
 function tile(i, line = false) {
@@ -223,7 +234,7 @@ function tile(i, line = false) {
         ? o.creator +
             " · " +
             (o.price === 0
-              ? "Free"
+              ? o.review?.badge || "Free"
               : o.price == null
                 ? "Price unknown"
                 : o.currency + " " + o.price) +
@@ -376,16 +387,101 @@ const filters = () =>
   btn("clear", "Reset") +
   btn("save", "Save search") +
   "</div>";
-function browseBar() {
+const mapTypes = {
+  battle: "Battle maps",
+  city: "Cities & towns",
+  region: "World & region",
+  dungeon: "Dungeons",
+  building: "Buildings",
+  tiles: "Tiles & props",
+  scenery: "Backdrops",
+  other: "Other maps",
+};
+const terrainNames = {
+  forest: "Forest & jungle",
+  wild: "Open wilderness",
+  water: "Water & ships",
+  cave: "Caves",
+  ice: "Snow & ice",
+  sand: "Desert",
+  ruins: "Ruins",
+  space: "Sci-fi & space",
+};
+const grids = { grid: "Gridded", gridless: "Gridless", hex: "Hex grid" };
+function mapBar(facets) {
+  const disc = state.page === "Discover";
+  if (!facets)
+    return disc || state.page === "Library"
+      ? btn(
+          "mapScope",
+          disc ? "Discover maps" : "Browse maps",
+          disc ? "Discover" : "Maps",
+          "map-start",
+        )
+      : "";
+  const count = Object.fromEntries(facets.map((x) => [x.tag, x.n]));
+  const pill = (key, label) =>
+    '<button data-a="mapType" data-v="' +
+    E(key) +
+    '" aria-pressed="' +
+    ((state.maptype || "") === key) +
+    '">' +
+    E(label) +
+    (key ? " <span>" + fmt(count[key] || 0) + "</span>" : "") +
+    "</button>";
+  const options = (names, field, label) =>
+    select(
+      field,
+      {
+        "": label,
+        ...Object.fromEntries(
+          Object.entries(names).filter(
+            ([k]) => count[k] || state[field] === k || state[field],
+          ),
+        ),
+      },
+      state[field],
+    );
+  return (
+    '<section class="map-bar" aria-label="Map filters">' +
+    '<div class="map-kinds" role="group" aria-label="Map type">' +
+    pill("", "All maps") +
+    Object.entries(mapTypes)
+      .filter(([k]) => count[k] || state.maptype === k)
+      .map(([k, v]) => pill(k, v))
+      .join("") +
+    '</div><div class="map-options">' +
+    options(terrainNames, "terrain", "All environments") +
+    options(grids, "grid", "Any grid") +
+    (state.maptype || state.terrain || state.grid
+      ? btn("mapReset", "Reset map filters")
+      : "") +
+    btn(
+      "mapScope",
+      disc ? "Library maps" : "Discover maps",
+      disc ? "Maps" : "Discover",
+    ) +
+    (disc ? btn("allOffers", "All listings") : "") +
+    "</div></section>"
+  );
+}
+function browseBar(mapMode = false) {
   const disc = state.page === "Discover";
   return (
-    '<div class="row">' +
+    (mapMode
+      ? '<div class="row map-tools"><button class="map-more" aria-expanded="false" data-a="mapMore">More options</button>'
+      : '<div class="row">') +
     (!token
       ? select(
           "licence",
           {
             "": "All licences",
+            "Public domain": "Public domain",
+            "CC0 1.0": "CC0 1.0",
             "CC BY 4.0": "CC BY 4.0",
+            "CC BY-ND 4.0": "CC BY-ND 4.0",
+            "CC BY-SA 4.0": "CC BY-SA 4.0",
+            "CC BY-NC-SA 4.0": "CC BY-NC-SA 4.0",
             "CC BY-NC 4.0": "CC BY-NC 4.0",
             "CC BY-NC-ND 4.0": "CC BY-NC-ND 4.0",
             "CC BY-NC 3.0": "CC BY-NC 3.0",
@@ -649,6 +745,7 @@ async function render() {
     const params: any = {
       ...s,
       scope: disc ? "discover" : "local",
+      maps: page === "Maps" || s.maps || s.view === "maps" ? 1 : undefined,
       kind,
       limit: 36,
     };
@@ -657,7 +754,14 @@ async function render() {
     if (s.ids) params.ids = s.ids;
     if (s.originals) params.originals = 1;
     if (s.mode && s.group) delete params.mode;
-    const title = s.label || page;
+    if (
+      (disc || page === "Library" || page === "Maps") &&
+      /^(?:maps?|мапи|карти)$/i.test(term.trim())
+    ) {
+      params.maps = 1;
+      params.q = "";
+    }
+    const title = s.label || (disc && params.maps ? "Discover maps" : page);
     const alt = disc ? "Library" : "Discover";
     const other = term
       ? read("find", { q: term, scope: disc ? "local" : "discover", limit: 3 })
@@ -687,7 +791,8 @@ async function render() {
       s.view || (kind === "Books" || kind === "Adventures" ? "books" : "grid");
     let html =
       heading(title, btn("back", "‹ Back")) +
-      browseBar() +
+      mapBar(result.facets) +
+      browseBar(!!result.facets) +
       (s.ids ? "<small>Ranked matches</small>" : "") +
       pager;
     const context = global ? await global : null;
@@ -750,11 +855,31 @@ function modal(name, html) {
   if (!dialog.open) dialog.showModal();
 }
 const act: any = {
+  mapMore: (_, button) => {
+    const open = button.parentElement.classList.toggle("show");
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = open ? "Fewer options" : "More options";
+  },
+  mapType: (v) => go({ ...state, maptype: v, offset: 0 }),
+  mapReset: () =>
+    go({ ...state, maptype: "", terrain: "", grid: "", offset: 0 }),
+  mapScope: (page) =>
+    go({
+      page,
+      maps: 1,
+      q: state.q,
+      terrain: state.terrain,
+      grid: state.grid,
+      maptype: state.maptype,
+      licence: state.licence,
+    }),
+  allOffers: () => go({ page: "Discover", q: state.q }),
   rights: () =>
     modal(
       "Using public downloads",
       "<p>These downloads are free for private games. The licence on each work controls any further use.</p><br>" +
         facts({
+          CC0: "Public domain dedication. Credit is appreciated.",
           BY: "Credit the creator, keep the notices, link the licence and indicate changes.",
           NC: "Use and share only for noncommercial purposes.",
           ND: "Share the original unchanged. Do not distribute adaptations.",
@@ -795,6 +920,10 @@ const act: any = {
   apply: () => {
     const n = { ...state, offset: 0 };
     for (let i of $$("[data-param]")) n[i.dataset.param] = i.value.trim();
+    if (n.page === "Discover" && /^maps?$/i.test(n.category || "")) {
+      n.maps = 1;
+      n.category = "";
+    }
     scopeOpen = false;
     go(n);
   },
@@ -921,8 +1050,7 @@ async function init() {
             "null",
         )),
   };
-  if ($("#app").hidden && /^#item\/\d+$/.test(location.hash))
-    state = { page: "Details", id: location.hash.slice(6) };
+  if ($("#app").hidden) state = route() || state;
   $("#login").hidden = true;
   $("#app").hidden = false;
   render();

@@ -31,7 +31,7 @@ function publisherDownload(o, item = null) {
   if (url.protocol !== "https:" || url.username || url.password) return "";
   const itch = url.hostname.endsWith(".itch.io");
   const pdf = /\.pdf$/i.test(url.pathname);
-  const label = pdf
+  const label = o.review?.badge === "Purchase required" ? "Check current price" : pdf
     ? "Download publisher PDF"
     : itch
       ? "Download from itch.io"
@@ -40,7 +40,7 @@ function publisherDownload(o, item = null) {
   const hint = pdf
     ? ""
     : [
-        itch ? "Select Download Now on itch.io." : "",
+        o.review?.badge || (itch ? "Use the free download option on itch.io." : ""),
         file ? (item?.member >= 0 ? "Included in " : "Look for ") + file : "",
       ]
         .filter(Boolean)
@@ -73,7 +73,12 @@ function rights(a) {
     E((a.licence || a.keep).includes("NC") ? "Noncommercial use · " : "") +
     E((a.licence || a.keep).includes("ND") ? "No sharing adaptations · " : "") +
     E((a.licence || a.keep).includes("SA") ? "Share alike · " : "") +
-    "Credit required</small>" +
+    ((a.licence || a.keep) === "Public domain"
+      ? "Publisher declares public domain"
+      : (a.licence || a.keep).startsWith("CC0")
+      ? "Public domain dedication"
+      : "Credit required") +
+    "</small>" +
     (a.notice
       ? "<details><summary>Attribution notice</summary>" +
         E(a.notice) +
@@ -88,6 +93,10 @@ function metadata(i) {
       Creator: i.who,
       Collection: i.pack,
       Category: i.kind,
+      "Map filters": i.mapLabels
+        ?.map(({ tag }) => ({ ...mapTypes, ...terrainNames, ...grids })[tag])
+        .filter(Boolean)
+        .join(" · "),
       Format: i.ext.toUpperCase(),
       Size: bytes(i.size),
       Cove: i.path,
@@ -307,8 +316,14 @@ Object.assign(act, {
             o.price == null
               ? "Unverified"
               : o.price === 0
-                ? "Free"
+                ? o.review?.badge || "Free"
                 : o.currency + " " + o.price + " / " + o.period,
+          ...(o.review ? {
+            "Download check": o.review.link + " · " + o.review.checked,
+            "Public originals": String(o.review.public),
+            "Rights review": o.review.rights,
+            "Scope": o.review.scope,
+          } : {}),
           Includes: o.info,
           Retention: o.keep,
           Method: o.method,

@@ -2,13 +2,18 @@
 
 import json, os, requests, hashlib, zipfile, io, sqlite3
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import local
 
 base = os.environ.get("ATLAS_URL", "http://127.0.0.1:19448")
-s = requests.Session()
+sessions = local()
+s = sessions.client = requests.Session()
 
 
 def get(path, **kwargs):
-    return s.get(base + path, timeout=50, **kwargs)
+    if not hasattr(sessions, "client"):
+        sessions.client = requests.Session()
+    return sessions.client.get(base + path, timeout=50, **kwargs)
 
 
 def public(path):
@@ -29,18 +34,30 @@ originals = [i for i in items if i["member"] == -1]
 assert len(originals) == len(grants) == catalog["files"][0]["n"]
 assert all(
     i["attr"].get("credit")
-    and i["attr"].get("terms", "").startswith("https://creativecommons.org/")
+    and (
+        i["attr"].get("terms", "").startswith("https://creativecommons.org/")
+        or (
+            i["attr"].get("licence") == "Public domain"
+            and i["attr"]["terms"] == i["attr"]["source"]
+        )
+    )
     and i["edited"] == {}
     for i in items
 )
 assert all(not i["path"].startswith("TTRPG/") for i in items)
 assert public("find?ids=1,224,225")["total"] == 1
-offers = [r["info"] for r in public("find?scope=discover&limit=120")["items"]]
+offers = [
+    r["info"]
+    for offset in range(0, len(grants), 120)
+    for r in public(f"find?scope=discover&limit=120&offset={offset}")["items"]
+]
 assert len(offers) == len(grants)
 by_id = {o["id"]: o for o in offers}
 for sha, grant in grants.items():
     o = by_id["open-" + sha[:24]]
-    assert o["price"] == 0 and o["downloadName"] == grant["name"]
+    assert o["price"] == 0 and o["downloadName"] == grant.get(
+        "downloadName", grant["name"]
+    )
     assert o["url"] == grant["source"]
     if o["url"] == "https://www.dndbeyond.com/srd":
         folder = "5.1" if "v5.1" in grant["name"] else "5.2"
@@ -54,8 +71,28 @@ for i in items:
     assert by_id[i["offer"]]["url"] == i["attr"]["source"]
 assert public("find?scope=discover&cost=paid")["total"] == 0
 assert public("find?scope=discover&owned=missing")["total"] == 0
-assert public("find?q=Forgotten+Adventures")["total"] == 0
-assert public("find?licence=CC+BY-NC+4.0&kind=Maps")["total"] == 32
+# Several open Trilemma PDFs contain both words in the body or footer.
+# Enforce the creator boundary and verify every actual text hit is granted.
+assert public("find?creator=Forgotten+Adventures")["total"] == 0
+assert public("find?scope=discover&creator=Forgotten+Adventures")["total"] == 0
+hits = public("find?q=Forgotten+Adventures&limit=120")
+assert hits["total"] == len(hits["items"]) > 0
+assert all(
+    i["who"] != "Forgotten Adventures" and i["offer"] in by_id for i in hits["items"]
+)
+assert (
+    public("find?licence=CC+BY-NC+4.0&kind=Maps&pack=The+Twilight+Vault+Map+Pack")[
+        "total"
+    ]
+    == 32
+)
+for scope in ["kind=Maps", "scope=discover"]:
+    result = public(f"find?{scope}&maps=1")
+    counts = {k["tag"]: k["n"] for k in result["facets"]}
+    for tag in ["city", "battle", "region", "dungeon"]:
+        assert public(f"find?{scope}&maps=1&maptype={tag}")["total"] == counts[tag] > 0
+    assert public(f"find?{scope}&maps=1&terrain=ice&maptype=battle")["total"] > 0
+assert public("find?licence=Public+domain")["total"] > 0
 assert public("find?language=Ukrainian")["total"] >= 4
 for route in [
     "read/item?id=1",
@@ -76,6 +113,7 @@ for route in [
     "read/manage",
     "read/find",
     "asset/file/1",
+    "admin/export/FreeReview.csv",
     "admin/export/Offers.csv",
 ]:
     assert get("/api/" + route).status_code == 401
@@ -114,19 +152,39 @@ if os.environ.get("CHECK_ALL"):
     c = sqlite3.connect(
         (root / ".atlas/data/atlas.db").resolve().as_uri() + "?mode=ro", uri=True
     )
-    for i in originals:
+
+    def check_original(i):
         ident = i["id"]
         d = public("item?id=" + str(ident))
         assert d["offers"][0]["info"] == by_id[i["offer"]]
-        assert d["hash"] in grants and d["attr"]["terms"].endswith(
-            grants[d["hash"]]["licence"] + "/"
-        )
+        grant = grants[d["hash"]]
+        if grant["licence"] == "public-domain":
+            assert d["attr"]["terms"] == grant["source"]
+        else:
+            assert d["attr"]["terms"].endswith(grant["licence"] + "/")
         with get("/open/asset/file/" + str(ident), stream=True) as r:
             r.raise_for_status()
             sha = hashlib.sha256()
             for chunk in r.iter_content(262144):
                 sha.update(chunk)
             assert sha.hexdigest() == d["hash"]
+        if i["ext"] in ("rar", "7z"):
+            import libarchive
+
+            members = {
+                j["member"]: j
+                for j in items
+                if j["fid"] == i["fid"] and j["member"] >= 0
+            }
+            with libarchive.file_reader(str(root / i["path"])) as ar:
+                for idx, m in enumerate(ar):
+                    if idx in members:
+                        j = members.pop(idx)
+                        assert j["name"] == m.pathname
+                        r = get("/open/asset/file/" + str(j["id"]))
+                        r.raise_for_status()
+                        assert r.content == b"".join(m.get_blocks())
+            assert not members
         if i["ext"] == "zip":
             with zipfile.ZipFile(root / i["path"]) as z:
                 for j in items:
@@ -136,4 +194,52 @@ if os.environ.get("CHECK_ALL"):
                         r = get("/open/asset/file/" + str(j["id"]))
                         r.raise_for_status()
                         assert hashlib.sha256(r.content).digest() == ref
-    print("All HTTP downloads match reviewed originals and archive member digests")
+
+    # After a full check, an append-only release can reuse the previous HTTP
+    # results if every prior approval, digest, path and member is identical.
+    # publish.py always hashes every original during the new build.
+    previous = os.environ.get("VERIFY_BASE")
+    if previous:
+        old = (root.parent / previous).resolve()
+        assert (
+            old.parent == root.parent
+            and old != root.resolve()
+            and old.name.startswith("edition-")
+        )
+        with sqlite3.connect(
+            (old / ".atlas/data/atlas.db").as_uri() + "?mode=ro", uri=True
+        ) as prior:
+
+            def fingerprints(connection):
+                return {
+                    fid: (
+                        sha,
+                        path,
+                        approval,
+                        connection.execute(
+                            "select id,member,name,ext,size from items where fid=? order by id",
+                            [fid],
+                        ).fetchall(),
+                    )
+                    for fid, sha, path, approval in connection.execute(
+                        "select f.id,hash,path,approval from files f join grants g on g.fid=f.id"
+                    )
+                }
+
+            before, after = fingerprints(prior), fingerprints(c)
+            assert before and len(after) > len(before)
+            assert all(after.get(fid) == record for fid, record in before.items())
+            originals = [i for i in originals if i["fid"] not in before]
+            assert len(originals) == len(after) - len(before)
+            print(
+                len(before), "previously checked originals and their members unchanged"
+            )
+    # Keep requests sequential by default. For NAS verification, individual
+    # originals can be checked concurrently without sharing archive handles.
+    with ThreadPoolExecutor(
+        max_workers=min(3, int(os.getenv("VERIFY_WORKERS", "1")))
+    ) as pool:
+        for done, _ in enumerate(pool.map(check_original, originals), 1):
+            if done % 50 == 0:
+                print("Verified", done, "originals and their members")
+    print(len(originals), "HTTP originals and all their members match approved digests")

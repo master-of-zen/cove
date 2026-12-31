@@ -62,7 +62,8 @@ pub async fn export(
     }
     if !matches!(
         name.as_str(),
-        "Offers.csv"
+        "FreeReview.csv"
+            | "Offers.csv"
             | "Decisions.json"
             | "Queue.csv"
             | "Downloads.csv"

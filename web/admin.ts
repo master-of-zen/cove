@@ -148,6 +148,7 @@ async function dashboard() {
       "Exports and Wayfinder import",
       '<div class="row">' +
         [
+          "FreeReview.csv",
           "Offers.csv",
           "Downloads.csv",
           "Queue.csv",
@@ -232,6 +233,15 @@ function editor(items) {
           items.map((x) => "<p>" + E(x.title) + "</p>").join(""),
         ) +
         "<small>Blank fields stay unchanged. A value replaces that field on every listed item.</small>") +
+      (i?.kind === "Maps"
+        ? "<details><summary>Correct map filters</summary><small>Add comma-separated entries to Tags. For example, map:city, map:battle, map:gridless. Each entry overrides automatic labels in its group after indexing. Remove it to restore automatic labels.</small>" +
+          facts({
+            "Map type": Object.keys(mapTypes).join(", "),
+            Environment: Object.keys(terrainNames).join(", "),
+            Grid: Object.keys(grids).join(", "),
+          }) +
+          "</details>"
+        : "") +
       (label
         ? '<div class="row">Suggested tag · ' +
           E(label) +

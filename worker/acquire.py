@@ -274,6 +274,7 @@ def commit(o, key, fn, p, h):
     p.unlink(missing_ok=True)
     c.execute("delete from pending where id=?", [key])
     c.commit()
+    return dest
 
 
 def resume():

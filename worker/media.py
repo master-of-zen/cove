@@ -400,7 +400,7 @@ def make(r, kind, page=1):
             im = photo(r, p)
         elif e in archives:
             first = c.execute(
-                "select id from items where fid=? and member>=0 and ext in ('jpg','webp','png','pdf') and size<20000000 order by member limit 1",
+                "select id from items where fid=? and member>=0 and ext in ('jpg','webp','png','pdf') and size<160000000 order by size>=20000000,member limit 1",
                 (r["fid"],),
             ).fetchone()
             if not first:

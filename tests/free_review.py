@@ -1,0 +1,71 @@
+"""Read-only cross-checks after a completed NAS acquisition and publication pass."""
+
+import csv
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+base = Path(os.environ["B"]).resolve()
+db = sqlite3.connect((base / "data/atlas.db").as_uri() + "?mode=ro", uri=True)
+
+
+def rows(name):
+    with (base / "exports" / name).open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+audit = rows("FreeReview.csv")
+by_key = {r["Listing"]: r for r in audit}
+offers = {
+    k: json.loads(raw)
+    for k, raw in db.execute(
+        "select id,info from offers where json_extract(info,'$.price')=0"
+    )
+}
+assert len(audit) == len(by_key) and by_key.keys() == offers.keys()
+assert not db.execute("select count(*) from pending").fetchone()[0]
+downloads = {r["Record ID"]: r for r in rows("Downloads.csv")}
+grants = {g["sha256"] for g in json.loads(Path("licenses/reviewed.json").read_text())}
+live = {}
+for rid, key, path, sha in db.execute(
+    "select s.id,s.offer,f.path,f.hash from sources s join files f on s.fid=f.id where f.state='live'"
+):
+    if key not in by_key:
+        continue
+    assert (
+        downloads[rid]["SHA-256"] == sha
+        and downloads[rid]["Cove relative path"] == path
+    )
+    live.setdefault(key, {})[sha] = path
+    assert (base.parent / path).is_file()
+    assert (base / "review/notices" / (sha + ".json")).is_file()
+
+approved = set()
+for key, row in by_key.items():
+    assert row["Checked UTC"] and row["Download check"] != "Pending"
+    assert row["Publisher download"].startswith("https://")
+    if offers[key]["channel"] == "itch.io":
+        assert json.loads((base / "review/files" / (key + ".json")).read_text())
+    found = dict(
+        zip(row["SHA-256"].splitlines(), row["Cove paths"].splitlines(), strict=True)
+    )
+    assert found == live.get(key, {}) and len(found) == int(row["Saved originals"]), key
+    released = grants.intersection(found)
+    approved.update(released)
+    assert (
+        len(released) == int(row["Public originals"]) == offers[key]["review"]["public"]
+    )
+    if released:
+        assert row["Reviewed licences"] and row["Public credits and source"]
+assert approved == grants
+for row in rows("Queue.csv"):
+    assert row["Record ID"] not in live, "Obsolete offer-level hold"
+print(
+    len(audit),
+    "listings,",
+    len(live),
+    "with saved files,",
+    len(approved),
+    "approved hashes. Catalogue and exports match.",
+)

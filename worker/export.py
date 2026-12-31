@@ -35,6 +35,14 @@ def export():
             "select s.id,f.path,f.state,f.hash from sources s join files f on f.id=s.fid"
         )
     }
+    # A listing-level timeout from an earlier pass is obsolete once the
+    # listing has a current review. Preserve all history and file-level holds.
+    reviewed = {
+        k: json.loads(summary)
+        for k, summary in c.execute(
+            "select id,json_extract(info,'$.review') from offers where json_type(info,'$.review')='object'"
+        )
+    }
     names = [
         "Status",
         "Creator",
@@ -51,6 +59,8 @@ def export():
     issues = [names]
     seen = collections.defaultdict(set)
     for key, r in latest.items():
+        if key in reviewed and key not in refs:
+            continue
         f = refs.get(key)
         p = f["path"] if f else ""
         status = r["status"]
@@ -141,9 +151,21 @@ def export():
             + [o.get(x) for x in ["category", "system", "language", "genre"]]
             + [person.get("rating"), person.get("notes")]
         )
-        if not seen[key] and key not in latest:
+        if not seen[key] and (key not in latest or key in reviewed):
+            status = reviewed.get(key, {}).get("outcome") or "Review"
             issues.append(
-                ["Review", o["creator"], o["title"], "", "", "", o["url"], "", key, ""]
+                [
+                    status,
+                    o["creator"],
+                    o["title"],
+                    "",
+                    "",
+                    "",
+                    o.get("downloadUrl", o["url"]),
+                    "",
+                    key,
+                    "",
+                ]
             )
     spreadsheet("Offers.csv", offers)
     spreadsheet("Downloads.csv", downloads)

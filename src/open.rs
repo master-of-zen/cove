@@ -127,9 +127,11 @@ fn lookup(dir: &std::path::Path, mode: &str, id: i64, n: u32) -> anyhow::Result<
         }
         "thumb" | "preview" if n == 1 || e == "pdf" => cache.join(format!("{key}_{mode}{n}.webp")),
         "page" if e == "pdf" => cache.join(format!("{key}_page{n}.webp")),
-        "document" if e == "pdf" => cache.join(format!("{key}_doc.json")),
+        "document" if matches!(e.as_str(), "pdf" | "txt" | "md") => {
+            cache.join(format!("{key}_doc.json"))
+        }
         "scene" if e == "dd2vtt" && n == 1 => cache.join(format!("{key}_scene1.json")),
-        "tile" if matches!(e.as_str(), "png" | "jpg" | "webp") => {
+        "tile" if matches!(e.as_str(), "png" | "jpg" | "jpeg" | "webp") => {
             let d = cache.join(format!("{key}_tiles"));
             if n == 1 {
                 d.join("size.json")
@@ -165,7 +167,7 @@ async fn asset(
     let root = edition()?;
     let dir = root.clone();
     let mode = kind.clone();
-    let (mut file, name, ext, terms) =
+    let (mut file, name, _ext, terms) =
         tokio::task::spawn_blocking(move || lookup(&dir, &mode, id, n))
             .await
             .map_err(err)?
@@ -212,7 +214,7 @@ async fn asset(
                 .map_err(err)?,
         );
     }
-    if ext == "pdf" && kind == "document" {
+    if kind == "document" {
         res.headers_mut()
             .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
     }

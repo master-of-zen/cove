@@ -5,6 +5,16 @@ import requests, numpy as np
 from PIL import Image, ImageChops
 
 M = B / "models"
+
+
+# Private review notes can exclude works whose creators prohibit AI processing.
+# All aliases of the same original inherit the exclusion.
+def vision_exclusions():
+    path = B / "review/no-vision.json"
+    return json.dumps(json.loads(path.read_text()) if path.exists() else [])
+
+
+NO_VISION = "select fid from sources where offer in (select value from json_each(?)) and fid is not null"
 labels = "book bed candle bowl sofa throne gemstone shield tent stairs mushroom flowers gear boulder dragon bird skeleton orc goblin battlemap".split()
 
 
@@ -59,7 +69,10 @@ def picture(im):
 def learned(v):
     out = []
     for r in c.execute(
-        "select i.attr,x.v from items i join vectors x on x.iid=i.id where i.attr!='{}' and x.v is not null order by i.id desc limit 500"
+        "select i.attr,x.v from items i join vectors x on x.iid=i.id where i.attr!='{}' and x.v is not null and i.fid not in ("
+        + NO_VISION
+        + ") order by i.id desc limit 500",
+        [vision_exclusions()],
     ):
         feedback = json.loads(r[0])
         score = float(np.frombuffer(r[1], dtype="f") @ v)
@@ -105,7 +118,10 @@ def seed():
 def rank(v):
     best = []
     cur = c.execute(
-        "select v.iid,v.v from vectors v join items i on v.iid=i.id join files f on i.fid=f.id where f.state='live' and v.v is not null"
+        "select v.iid,v.v from vectors v join items i on v.iid=i.id join files f on i.fid=f.id where f.state='live' and v.v is not null and i.fid not in ("
+        + NO_VISION
+        + ")",
+        [vision_exclusions()],
     )
     while rows := cur.fetchmany(4096):
         scores = (
@@ -127,6 +143,11 @@ def ask(payload):
         v = picture(im)
     elif payload.get("id"):
         i = int(payload["id"])
+        if c.execute(
+            "select 1 from items where id=? and fid in (" + NO_VISION + ")",
+            [i, vision_exclusions()],
+        ).fetchone():
+            raise ValueError("Image processing excluded by creator terms")
         r = c.execute("select v from vectors where iid=?", (i,)).fetchone()
         v = (
             np.frombuffer(r[0], dtype="f")
@@ -225,7 +246,13 @@ def loop(k):
         sql = sql.replace(
             "where ", "where i.fid in (select id from files where state='live') and ", 1
         )
-        todo = c.execute(sql + " limit 300").fetchall()
+        args = []
+        if k == "vision":
+            sql = sql.replace(
+                "where ", "where i.fid not in (" + NO_VISION + ") and ", 1
+            )
+            args = [vision_exclusions()]
+        todo = c.execute(sql + " limit 300", args).fetchall()
         if not todo:
             job(k, "ready", "Up to date")
             time.sleep(180)

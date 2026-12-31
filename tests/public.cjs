@@ -56,10 +56,38 @@ const pw = require(
     await download.delete();
     await p.click("[data-a=close]");
     await p.click("nav [data-v=Maps]");
+    await p.click("[data-a=mapType][data-v=city]");
+    await p.waitForSelector("[data-v=city][aria-pressed=true]");
+    await p.waitForSelector("main .tile");
+    await p.setViewportSize({ width: 390, height: 860 });
+    assert.equal(await p.evaluate(() => document.body.scrollWidth), 390);
+    await p.screenshot({ path: process.env.B + "/tmp/map-mobile.png" });
+    await p.click(".map-bar [data-a=mapScope]");
+    await p.waitForSelector("[data-v=city][aria-pressed=true]");
+    await p.waitForSelector("main [data-a=offer]");
+    await p.click("[data-a=mapType][data-v=battle]");
+    await p.selectOption("[data-filter=terrain]", "ice");
+    await p.waitForSelector("main [data-a=offer]");
+    await p.click(".map-bar [data-a=mapScope]");
+    await p.waitForSelector("main [data-a=item]");
+    await p.click("[data-a=mapReset]");
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.waitForSelector('[data-v=""][data-a=mapType][aria-pressed=true]');
+    await p.screenshot({ path: process.env.B + "/tmp/map-desktop.png" });
     await p.selectOption("[data-filter=licence]", "CC BY-NC 4.0");
     await p.waitForSelector("main .tile");
-    await p.waitForFunction(() =>
-      document.querySelector("main").innerText.includes("of 32"),
+    const mapCount = await (
+      await p.request.get(
+        host + "/open/read/find?licence=CC+BY-NC+4.0&kind=Maps",
+      )
+    ).json();
+    assert(mapCount.total >= 32);
+    await p.waitForFunction(
+      (n) =>
+        document
+          .querySelector("main")
+          .innerText.includes("of " + n.toLocaleString("en-US")),
+      mapCount.total,
     );
     await p.click("nav [data-v=Discover]");
     await p.waitForSelector("main .tile");

@@ -35,6 +35,50 @@ fn list(c: &Connection, sql: &str, args: &[String]) -> anyhow::Result<Vec<V>> {
     }
     Ok(out)
 }
+// Compute type counts in the same edition and search scope as the results.
+// Only the type selection is omitted so visitors can switch type in one click.
+fn map_filter(
+    c: &Connection,
+    p: &Params,
+    discover: bool,
+    clause: &mut String,
+    args: &mut Vec<String>,
+    group: &str,
+) -> anyhow::Result<V> {
+    if num(p, "maps") != 1
+        && ["maptype", "terrain", "grid"]
+            .iter()
+            .all(|k| text(p, k).is_empty())
+    {
+        return Ok(V::Null);
+    }
+    let (table, alias, source) = if discover {
+        ("mapoffer", "o", "offers")
+    } else {
+        ("mapitem", "i", "items")
+    };
+    clause.push_str(&format!(" and {alias}.id in (select id from {table})"));
+    for field in ["terrain", "grid"] {
+        if !text(p, field).is_empty() {
+            clause.push_str(&format!(" and {alias}.id in (select m.id from {table} m,json_each(m.labels) j where j.value=?)"));
+            args.push(text(p, field).to_string());
+        }
+    }
+    let counts = list(
+        c,
+        &format!(
+            "select j.value tag,count(*) n from (select {alias}.id from {source} {alias} where {clause}{group}) hits join {table} m on hits.id=m.id, json_each(m.labels) j group by j.value"
+        ),
+        args,
+    )?;
+    if !text(p, "maptype").is_empty() {
+        clause.push_str(&format!(
+            " and {alias}.id in (select m.id from {table} m,json_each(m.labels) j where j.value=?)"
+        ));
+        args.push(text(p, "maptype").to_string());
+    }
+    Ok(json!(counts))
+}
 fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let mut args: Vec<String> = vec![];
     let mut cond = vec!["i.fid not in (select id from files where state!='live')".to_string()];
@@ -84,6 +128,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         } {
             sql.push_str(&format!(" and {cnt}{op}"))
         }
+        let facets = map_filter(c, p, true, &mut sql, &mut args, "")?;
         let total: i64 = c.query_row(
             &format!("select count(*) from offers o where {sql}"),
             params_from_iter(&args),
@@ -96,7 +141,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             ),
             &args,
         )?;
-        return Ok(json!({"total":total,"items":rows}));
+        return Ok(json!({"total":total,"items":rows,"facets":facets}));
     }
     let tokens = |s: &str| {
         s.split(|v: char| !v.is_alphanumeric())
@@ -239,7 +284,9 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         "variants" => " group by i.variant",
         _ => "",
     };
-    let from = format!("from {join} where {}{group}", cond.join(" and "));
+    let mut clause = cond.join(" and ");
+    let facets = map_filter(c, p, false, &mut clause, &mut args, group)?;
+    let from = format!("from {join} where {clause}{group}");
     let sql = if group.is_empty() {
         format!("select count(*) {from}")
     } else {
@@ -258,7 +305,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         ),
         &args,
     )?;
-    Ok(json!({"items":rows,"total":total}))
+    Ok(json!({"items":rows,"total":total,"facets":facets}))
 }
 pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
     match name {
@@ -271,6 +318,18 @@ pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyh
             let mut r=list(c,&format!("select i.*,f.path,f.hash,f.issue from items i join files f on i.fid=f.id where f.state='live' and i.id={id}"),&[])?.pop().unwrap_or(V::Null);
             if !r.is_null() {
                 r.as_object_mut().unwrap().remove("words");
+                if r["kind"]
+                    .as_str()
+                    .is_some_and(|x| x == "Maps" || x.starts_with("Maps/"))
+                {
+                    r["mapLabels"] = json!(list(
+                        c,
+                        &format!(
+                            "select j.value tag from mapitem m,json_each(m.labels) j where m.id={id}"
+                        ),
+                        &[]
+                    )?);
+                }
                 r["prediction"] = list(
                     c,
                     &format!("select label,score from vectors where iid={id}"),
@@ -582,6 +641,10 @@ mod tests {
             insert into search(rowid,title) select id,title from items;
             create virtual table pages using fts5(iid unindexed,page unindexed,body);
             insert into pages values(2,1,'sword');
+            create table mapoffer(id text primary key,labels text);
+            insert into mapoffer values('first','["battle","city"]');
+            create table mapitem(id integer primary key,labels text);
+            insert into mapitem values(1,'["battle","city","grid","water"]'),(3,'["city"]');
             create table offers(id,creator,info);
             insert into offers values('first','A','{"title":"Castle","creator":"A","price":4}'),
             ('other','A','{"title":"Fog","creator":"A","price":0}');
@@ -601,6 +664,34 @@ mod tests {
         assert_eq!(r["total"], 1);
         assert_eq!(r["items"][0]["id"], 1);
         assert_eq!(find(&[("q", "sword")])["items"][0]["id"], 2);
+    }
+    #[test]
+    fn map_filters_scope_counts_and_discovery() {
+        let r = find(&[
+            ("maps", "1"),
+            ("maptype", "city"),
+            ("terrain", "water"),
+            ("grid", "grid"),
+        ]);
+        assert_eq!(r["total"], 1);
+        assert_eq!(r["facets"][0], json!({"tag":"battle","n":1}));
+        assert_eq!(find(&[("maptype", "city")])["total"], 1);
+        assert_eq!(
+            find(&[("maptype", "city"), ("grid", "gridless")])["total"],
+            0
+        );
+        assert_eq!(
+            find(&[("scope", "discover"), ("maptype", "battle")])["total"],
+            1
+        );
+        assert_eq!(
+            find(&[
+                ("scope", "discover"),
+                ("maptype", "battle"),
+                ("cost", "free")
+            ])["total"],
+            0
+        );
     }
     #[test]
     fn alternate_offer_and_ranked_ids() {

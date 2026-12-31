@@ -139,6 +139,42 @@ audio = {"mp3", "flac", "wav", "m4a", "ogg", "opus"}
 models = {"stl", "obj", "glb", "gltf", "3mf", "ply"}
 books = {"epub", "pdf", "txt", "md", "odt", "docx", "rtf", "xlsx", "csv"}
 misc = {
+    "woff",
+    "woff2",
+    "sut",
+    "aep",
+    "afdesign",
+    "afphoto",
+    "aftemplate",
+    "indd",
+    "idml",
+    "indt",
+    "mtl",
+    "lcp",
+    "unitypackage",
+    "ora",
+    "psb",
+    "abr",
+    "pal",
+    "pat",
+    "gpl",
+    "procreate",
+    "tmx",
+    "tsx",
+    "ase",
+    "pixil",
+    "piskel",
+    "brush",
+    "eps",
+    "ai",
+    "ldtk",
+    "hex",
+    "pdn",
+    "pspimage",
+    "jfif",
+    "heic",
+    "vsdx",
+    "dungeondraft_tags",
     "json",
     "svg",
     "dd2vtt",
@@ -282,6 +318,7 @@ def contents(p):
 # Some source records describe a creator or membership rather than the files.
 # Preserve those URLs for attribution and expose a separate stable download page.
 DOWNLOAD_PAGES = {
+    "iron": "https://shawn-tomkin.itch.io/ironsworn",
     "tta": "https://www.tabletopaudio.com/",
     "tril": "https://blog.trilemma.com/search/label/adventure",
     "pry": "https://www.patreon.com/cw/prihodnik/posts",
@@ -479,6 +516,9 @@ def scan(limit=None):
                     ),
                 )
     c.commit()
+    from map_tags import refresh
+
+    refresh(c)
     job(
         "index",
         "ready",

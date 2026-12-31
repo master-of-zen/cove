@@ -33,7 +33,12 @@ def free(s, u):
             allow_redirects=False,
         )
     )
-    page = url.urljoin(u, r.json().get("url", ""))
+    response = r.json()
+    if not response.get("url"):
+        if "must buy" in str(response.get("errors", "")).casefold():
+            raise Hold("Purchase required")
+        raise Hold("No public files")
+    page = url.urljoin(u, response["url"])
     if url.urlsplit(page).hostname != host or not page.startswith("https://"):
         raise Hold("Manual step")
     b = bs4.BeautifulSoup(

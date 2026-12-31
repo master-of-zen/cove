@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cove · Vision trial</title>
+<style>
+*{box-sizing:border-box}body{background:#111918;color:#f4f4eb;margin:0;font:15px/1.45 system-ui,sans-serif}main{max-width:1240px;margin:auto;padding:32px 4%}
+header,nav,.row,.bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid #30433e;font-weight:650;letter-spacing:.04em}
+header b{font: bold 27px Georgia;color:#a2e3c6}header span,small,footer,p{color:#a9bcb6}
+h1{font:normal clamp(30px,4vw,46px)/1.1 Georgia,serif;margin:28px 0 8px}p{margin:0 0 22px}
+nav{padding:16px;background:#1d2926;border-radius:14px;gap:14px}
+label{display:grid;gap:4px;color:#b9cec6;font-size:13px;flex:1;min-width:135px}label:first-child{flex:2;min-width:210px}
+select,button{cursor:pointer;color:inherit;font:inherit;border:1px solid #415a51;background:#14201d;border-radius:8px}
+select{font-size:16px;padding:10px;width:100%;color:white}button:focus-visible,select:focus-visible{outline:3px solid #f2c37d}
+.row{margin:24px 0 14px;gap:10px}.bar{gap:10px;min-width:0}h2{margin:0;font-size:20px;font-weight:550;overflow-wrap:anywhere}
+.score{font-size:14px;color:#bbecd6}#back{padding:7px 10px;color:#b8e9d1}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.card{display:flex;flex-direction:column;text-align:left;border-radius:12px;background:#1b2724;overflow:hidden;padding:0;border:1px solid #31443e}
+.card:hover{border-color:#93e4c2;background:#263a34}.card img{width:100%;aspect-ratio:1.68;object-fit:contain;background:#dadada}
+.card b{display:flex;align-items:center;gap:6px;padding:10px 12px 0;font-weight:550;flex-wrap:wrap}
+.card small{font-size:12px;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:3px 12px 12px}
+i{font-size:12px;color:#92e8bf;font-style:normal}i.miss{color:#f2bb84}footer{margin:25px 0;font-size:13px}
+@media(max-width:850px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}main{padding-top:15px}nav{gap:8px}header span{font-size:12px}}
+h1{margin:18px 0 4px;font-size:clamp(26px,3vw,36px)}
+p{margin-bottom:14px}nav{gap:10px;padding:12px}
+label:first-child{min-width:170px;flex:1.4}select{font-size:14px;padding:8px}
+#controls{margin-top:14px}.row{margin:14px 0 9px}h2{font-size:18px}
+h3{margin:0;font-weight:600;font-size:16px}.stats{font-size:13px;color:#b3c6bd}
+#more{padding:7px 12px;color:#d1eee4}
+#ref{width:50px;height:44px;object-fit:contain;border-radius:6px;background:#dadada}
+section{border-top:1px solid #34473f;margin:12px 0 18px}
+.card b{padding:7px 9px 1px}.card small{padding:2px 9px 8px}.cards{gap:10px}
+@media(max-width:600px){.stats{font-size:12px}nav{padding:9px}label{min-width:128px}label:first-child{min-width:142px}.cards{gap:6px}}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}nav label,nav label:first-child{min-width:0}
+nav label[hidden]{display:none}
+@media(max-width:750px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){nav{grid-template-columns:repeat(5,minmax(0,1fr))}nav label:first-child{grid-column:span 2}}
+@media(min-width:1240px){
+ main{max-width:1680px}
+ #results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+ section{min-width:0;margin-bottom:6px}
+ section .row{display:grid;grid-template-columns:1fr auto;gap:3px}
+ section .stats{grid-column:span 2;grid-row:2}section .score{font-size:13px}
+ .card img{aspect-ratio:1.15}.card b{font-size:13px}
+}
+details{margin:14px 0}summary{cursor:pointer;color:#a2e3c6;font-weight:550}
+#breakdown{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:6px 10px;border-bottom:1px solid #31443e;text-align:center}
+th:first-child{text-align:left}th button{background:none;border:none;padding:3px;color:#bbecd6;text-align:left}
+tbody tr:hover{background:#213832}td.best{color:#a2e3c6;font-weight:700}
+td.empty{color:#f2bb84}tbody tr:last-child{font-weight:650}
+</style>
+<main>
+<header><b>Cove Atlas</b><span>300 images &nbsp; / &nbsp; 20 categories &nbsp; / &nbsp; Offline trial</span></header>
+<h1>Compare visual search</h1>
+<p>Choose a saved query or click any result to see each model’s closest visual matches.</p>
+<nav>
+<label>Saved search<select id="query"></select></label>
+<label>Language<select id="lang"><option value="0">English</option><option value="1">Українська</option></select></label>
+<label>Image input<select id="trim"><option value="crop">Trim margins</option><option value="">Full frame</option></select></label>
+<label id="jinaLabel">Jina CLIP v2 query<select id="jina"><option value="text">Retrieval prompt</option><option value="bare">Plain label</option></select></label>
+<label>EmbeddingGemma 2<select id="quant"><option value="q4">Q4_K_XL</option><option value="q8">Q8_0</option></select></label>
+<label id="qwenLabel">Qwen3-VL-Embedding-2B<select id="qwen"></select></label>
+<label id="instructionLabel">Qwen query<select id="instruction"><option value="text">Default · GPU</option><option value="cpu_queries">Default · CPU</option><option value="search">TTRPG search · GPU</option></select></label>
+<label id="sigLabel">SigLIP 2 Base 256<select id="sig"><option value="sig32">FP32 · GPU</option><option value="sig8">INT8 · CPU</option></select></label>
+<label id="promptLabel">SigLIP query<select id="prompt"><option value="text">Photo prompt</option><option value="bare">Plain label</option></select></label>
+</nav>
+<details id="compare">
+<summary>Compare the 20 saved searches</summary>
+<p>Each cell counts matching images in the first five results. Choose a row to inspect the images. The table follows the language, model and prompt settings above.</p>
+<div id="breakdown"></div>
+</details>
+<div class="row" id="controls"><div class="bar"><button hidden id="back">← Search</button><img id="ref" alt="" hidden><h2 id="title"></h2></div><button id="more">Show 15 per model</button></div>
+<div id="results" aria-live="polite"></div>
+<footer>Checks mark results from the expected folder or filename category. Rankings use cosine similarity. Previews keep their original framing. Classification counts use one label per image. Qwen’s CPU option changes the text query only. Its images always use the GPU index. Speed covers warm image indexing with different runtimes. Related variants appear in the sample.</footer>
+</main>
+<script>
+const data=/* DATA */;
+const byId=id=>document.getElementById(id);
+const [query,lang,quant,trim,back,heading,sig,promptMode,results,more,thumb]=['query','lang','quant','trim','back','title','sig','prompt','results','more','ref'].map(byId);
+const hasSig=!!data.models.sig32;
+const jina=byId('jina');
+byId('jinaLabel').hidden=!data.models.jina;
+if(!hasSig){byId('sigLabel').hidden=byId('promptLabel').hidden=true;byId('sigLabel').style.display=byId('promptLabel').style.display='none'}
+const qwen=byId('qwen'),instruction=byId('instruction');
+for(const [key,name] of [['qwen8','Q8_0'],['qwen4','Q4_K_M']]){
+ if(data.models[key])qwen.add(new Option(name,key));
+}
+byId('qwenLabel').hidden=byId('instructionLabel').hidden=!qwen.length;
+let ref=null,expanded=false;
+function labels(index){
+ query.replaceChildren(...data.labels.map((pair,i)=>new Option(pair[lang.value],i)));
+ query.value=index;
+}
+const imageURL=i=>'data:image/webp;base64,'+data.images[i];
+const group=i=>Math.floor(i/data.n);
+function breakdown(panels){
+ const table=document.createElement('table'),header=table.createTHead().insertRow(),body=table.createTBody();
+ const counts=panels.map(([id,name,mode])=>data.models[id+trim.value][mode][lang.value].map(
+   (ranking,c)=>ranking.slice(0,5).filter(i=>group(i)===c).length));
+ for(const name of ['Query',...panels.map(x=>x[1])]){
+  const th=document.createElement('th');th.textContent=name;header.append(th);
+ }
+ for(let i=0;i<=data.labels.length;i++){
+  const row=body.insertRow(),th=document.createElement('th'),total=i===data.labels.length;
+  row.append(th);
+  if(total)th.textContent='Precision at five';
+  else{
+   const button=document.createElement('button');button.textContent=data.labels[i][lang.value];
+   button.onclick=()=>{query.value=i;ref=null;byId('compare').open=false;render();query.focus()};
+   th.append(button);
+  }
+  const values=counts.map(c=>total?c.reduce((a,b)=>a+b,0):c[i]);
+  for(const value of values){
+   const cell=row.insertCell();cell.textContent=total?value+'%':value;
+   cell.className=value===0?'empty':value===Math.max(...values)?'best':'';
+  }
+ }
+ byId('breakdown').replaceChildren(table);
+}
+function panel(id,name,mode){
+ const model=data.models[id+trim.value], category=ref===null?Number(query.value):group(ref);
+ const ranking=model[mode][lang.value];
+ const order=ref===null?ranking[category]:model.image[ref];
+ const hit=i=>group(i)===category;
+ const section=document.createElement('section'),row=document.createElement('div'),title=document.createElement('h3'),stats=document.createElement('span'),score=document.createElement('span'),cards=document.createElement('div');
+ row.className='row';stats.className='stats';score.className='score';cards.className='cards';
+ title.textContent=name;
+ const total=ranking.reduce((sum,r,c)=>sum+r.slice(0,5).filter(i=>group(i)===c).length,0);
+ const correct=model[mode==='text'?'labels':mode+'Labels'][lang.value];
+ const overall=ref===null?total+'% top-five precision · '+correct+'/300 correct labels':model.image.filter((r,i)=>group(r[0])===group(i)).length+'/300 nearest matches';
+ stats.textContent=overall+' · '+model.speed+' images/s';
+ score.textContent=order.slice(0,5).filter(hit).length+' / 5 in category · '+order.filter(hit).length+' / 15 overall';
+ row.append(title,stats,score);section.append(row,cards);
+ if(model.minCosine<.995){
+  const warning=document.createElement('small');
+  warning.style.color='#f2bb84';
+  warning.textContent='CPU and GPU vectors differed more than expected. Minimum cosine similarity was '+model.minCosine.toFixed(4)+' against a 0.995 check.';
+  section.insertBefore(warning,cards);
+ }
+ for(const [k,i] of order.slice(0,expanded?15:5).entries()){
+  const button=document.createElement('button'),img=new Image(),b=document.createElement('b'),small=document.createElement('small'),mark=document.createElement('i');
+  button.className='card';button.title='Find similar · '+data.names[i];img.src=imageURL(i);img.alt='';
+  mark.textContent=(k+1)+(hit(i)?' ✓':' ×');mark.className=hit(i)?'':'miss';
+  b.append(mark,data.labels[group(i)][lang.value]);small.textContent=data.names[i];
+  button.append(img,b,small);button.onclick=()=>{ref=i;render();back.focus();heading.scrollIntoView({block:'center'})};
+  cards.append(button);
+ }
+ return section;
+}
+function render(){
+ back.hidden=thumb.hidden=ref===null;
+ if(ref!==null)thumb.src=imageURL(ref);
+ jina.disabled=instruction.disabled=promptMode.disabled=ref!==null;
+ heading.textContent=ref===null?'Results for “'+data.labels[query.value][lang.value]+'”':'Similar to '+data.names[ref].replace('.png','');
+ more.textContent=expanded?'Show top 5':'Show 15 per model';
+ const panels=[[quant.value,'EmbeddingGemma 2 · '+quant.selectedOptions[0].text,'text']];
+ if(data.models.jina)panels.unshift(['jina','Jina CLIP v2 · FP32',jina.value]);
+ if(qwen.length)panels.push([qwen.value,'Qwen3-VL-Embedding-2B · '+qwen.selectedOptions[0].text,instruction.value]);
+ if(hasSig)panels.push([sig.value,'SigLIP 2 · '+sig.selectedOptions[0].text,promptMode.value]);
+ results.replaceChildren(...panels.map(args=>panel(...args)));
+ breakdown(panels);
+}
+query.onchange=back.onclick=()=>{ref=null;render()};
+lang.onchange=()=>{labels(query.value);render()};
+jina.onchange=qwen.onchange=instruction.onchange=quant.onchange=trim.onchange=sig.onchange=promptMode.onchange=render;
+more.onclick=()=>{expanded=!expanded;render()};
+labels(19);render();
+</script></html>

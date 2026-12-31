@@ -40,6 +40,29 @@ def describe(who, pack, kind, member, name, ext):
     folder, _, file = name.replace("\\", "/").rpartition("/")
     if member < 0:
         folder = ""
+    # Curated standalone editions use the collection title followed by a
+    # middle dot and an explicit format. Never merge numbered adventures.
+    if member < 0 and pack and file.startswith(pack + " · "):
+        edition = file[len(pack) + 3 :].rsplit(".", 1)[0]
+        if edition in {
+            "Standard",
+            "Pages",
+            "Spreads",
+            "Print",
+            "Quick print",
+            "High quality print",
+            "A4",
+            "Letter",
+            "Digital",
+            "English",
+            "Spanish",
+            "Monochrome",
+            "Colour",
+            "PDF",
+            "PNG",
+            "Markdown",
+        }:
+            return (who, pack, kind, "editions"), pack, edition
     if who == "Game-icons.net" and member == -1 and ext == "zip":
         match = re.fullmatch(
             r"Game Icons - ((?:Black|White) on (?:Transparent|White|Black))\.zip", file
@@ -157,6 +180,8 @@ def other_groups(rows):
             key=lambda r: (
                 r[2] != "White on Black"
                 if key[0] == "Game-icons.net"
+                else r[2] not in {"Standard", "Digital", "Pages", "English", "PDF"}
+                if key[-1] == "editions"
                 else bool(r[2]) and "Day" not in r[2],
                 r[2],
                 r[3] not in ("png", "pdf", "wav", "glb", "mp4"),
@@ -167,7 +192,7 @@ def other_groups(rows):
         family = "n:" + hashlib.sha256(repr(key).encode()).hexdigest()[:24]
         formats = len({r[3] for r in members}) > 1
         for pos, (iid, _, label, ext) in enumerate(members):
-            if formats:
+            if formats and key[-1] != "editions":
                 label = " · ".join(filter(None, (label, ext.upper())))
             yield iid, family, title, label or "Original", pos
 
@@ -193,7 +218,7 @@ def setup(db):
 
 def sync(db, maps):
     setup(db)
-    dirty = not db.execute("select 1 from variation_cache where version=3").fetchone()
+    dirty = not db.execute("select 1 from variation_cache where version=4").fetchone()
     if dirty:
         rows = db.execute("""select i.id,i.member,i.name,i.who,i.pack,i.ext,i.kind from items i
             join files f on i.fid=f.id where f.state='live' and i.kind!='Maps' and i.kind not glob 'Maps/*'""")
@@ -213,7 +238,7 @@ def sync(db, maps):
         )
         db.executemany("insert into mapsets values(?,?,?,?,?)", maps - old)
         if dirty:
-            db.execute("insert or replace into variation_cache values(3)")
+            db.execute("insert or replace into variation_cache values(4)")
 
 
 def save(db, payload):

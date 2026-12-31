@@ -283,7 +283,12 @@ def make(r, kind, page=1):
                 v = dict(description=body[:90000])
         elif e in books:
             with p.open("rb") as f:
-                v = dict(description=f.read(90000).decode(errors="replace"))
+                # Full-length text editions can exceed 90 KB. Bound the preview
+                # independently of the original file download.
+                limit = 512 * 1024 if e in {"md", "txt"} else 90000
+                v = dict(
+                    description=f.read(limit).decode("utf-8-sig", errors="replace")
+                )
         else:
             raise ValueError()
         atomic(out, lambda tmp: tmp.write_text(json.dumps(v)))
@@ -396,6 +401,33 @@ def make(r, kind, page=1):
                 ],
             )
             im = Image.open(io.BytesIO(raster))
+        elif e in {"md", "txt"} and kind in {"thumb", "preview"}:
+            import textwrap
+            from PIL import ImageDraw, ImageFont
+
+            # A text-only edition has no cover art. Typeset the first lines,
+            # without evaluating markup or fetching linked images.
+            with p.open("rb") as source:
+                text = source.read(8192).decode("utf-8-sig", errors="replace")
+            text = re.sub(r"!?\[([^\]]{0,256})\]\([^)]*\)", r"\1", text)
+            text = re.sub(r"(?m)^\s*#+\s*|\*\*|\[\[|\]\]", "", text)
+            im = Image.new("RGB", (720, 960), "#f6f1e5")
+            draw = ImageDraw.Draw(im)
+            try:
+                font = ImageFont.truetype("DejaVuSans.ttf", 25)
+            except OSError:
+                font = ImageFont.load_default(size=25)
+            draw.rectangle((48, 48, 672, 54), fill="#21776c")
+            y = 86
+            for line in text.splitlines():
+                if y > 875:
+                    break
+                for part in textwrap.wrap(line.strip(), width=43):
+                    if y > 875:
+                        break
+                    draw.text((48, y), part, font=font, fill="#142127")
+                    y += 36
+                y += 12
         elif e in img | video | {"svg", "dd2vtt", "uvtt"}:
             im = photo(r, p)
         elif e in archives:

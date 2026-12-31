@@ -82,6 +82,31 @@ assert (
     == 4180
 )
 assert public("find?creator=Endless+Questing&kind=Maps&limit=1")["total"] == 16
+for creator, pack, sets, variants in [
+    ("Roy+Bijster", "Roy+Bijster+Battle+Maps", 10, 4),
+    ("Derelict+Maps", "Boarding+Party+-+14+Sci-Fi+Battle+Maps", 14, 13),
+]:
+    query = f"find?kind=Maps&maps=1&maptype=battle&creator={creator}&pack={pack}"
+    assert public(query)["total"] == sets * variants
+    result = public(query + "&mode=mapsets&limit=50")
+    assert result["total"] == sets
+    titles = set()
+    for card in result["items"]:
+        post = public("item?id=" + str(card["id"]))
+        assert len(post["variations"]) == variants
+        assert len({v["label"] for v in post["variations"]}) == variants
+        titles.add(post["post"])
+    assert len(titles) == sets
+
+for author, pack, editions in [
+    ("JFUR", "The+Court+of+the+Shivering+Moon", 4),
+    ("Robert+Raulus", "Gully+of+the+Golden+Gorgon", 3),
+    ("Jaclyn+Lewis", "Ascend+Nousta%27s+Tower", 2),
+]:
+    query = f"find?kind=Adventures&creator={author}&pack={pack}"
+    assert public(query)["total"] == editions
+    assert public(query + "&mode=mapsets")["total"] == 1
+
 assert public("find?scope=discover&cost=paid")["total"] == 0
 assert public("find?scope=discover&owned=missing")["total"] == 0
 # Several open Trilemma PDFs contain both words in the body or footer.
@@ -181,6 +206,16 @@ if os.environ.get("CHECK_ALL"):
             for chunk in r.iter_content(262144):
                 sha.update(chunk)
             assert sha.hexdigest() == d["hash"]
+        if i["ext"] in ("md", "txt"):
+            source = (root / i["path"]).read_bytes()
+            document = get("/open/asset/document/" + str(ident))
+            document.raise_for_status()
+            assert document.json()["description"] == source[: 512 * 1024].decode(
+                "utf-8-sig", errors="replace"
+            )
+            thumb = get("/open/asset/thumb/" + str(ident))
+            thumb.raise_for_status()
+            assert thumb.content[8:12] == b"WEBP"
         if i["ext"] in ("rar", "7z"):
             import libarchive
 
@@ -256,3 +291,19 @@ if os.environ.get("CHECK_ALL"):
             if done % 50 == 0:
                 print("Verified", done, "originals and their members")
     print(len(originals), "HTTP originals and all their members match approved digests")
+
+    # Exercise concurrent WAL opens and closes on the isolated release server.
+    # Use both full catalogue reads and single-asset authorization.
+    def mixed_reads(worker):
+        for _ in range(150):
+            if worker % 2:
+                r = get("/open/asset/thumb/376573")
+                r.raise_for_status()
+                assert r.content[8:12] == b"WEBP"
+            else:
+                assert len(public("item?id=376573")["variations"]) == 13
+
+    if int(os.getenv("VERIFY_WORKERS", "1")) > 1:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(mixed_reads, range(6)))
+        print("900 mixed item and thumbnail requests passed")

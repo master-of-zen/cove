@@ -58,9 +58,31 @@ const assert = require("node:assert/strict"),
       await file.path(),
     ]);
     await file.delete();
+    await p.goto(host + "/#collection/376573");
+    await cards.filter({ hasText: "Breached Cross Station" }).first().waitFor();
+    assert.equal(await cards.count(), 14);
+    await p.goto(host + "/#item/376573");
+    await p.waitForSelector("main .post-preview img[src]");
+    assert.equal(await p.locator("main .rendition").count(), 13);
+    await p.click('main [aria-label="Plan · Sheet · PDF"]');
+    await p.waitForSelector('main [aria-label="Plan · Sheet · PDF"][aria-pressed=true]');
+    await p.click("main [data-a=expand]");
+    await p.waitForSelector("#paper img[src]");
+    await p.click("#pop [data-a=close]");
+    await p.goto(host + "/#collection/376775");
+    await cards.filter({ hasText: "Seventh Sin" }).first().waitFor();
+    assert.equal(await cards.count(), 10);
+    await p.goto(host + "/#item/376507");
+    await p.waitForSelector("main .grant");
+    assert.equal(
+      await p.locator("main .publisher-download").first().getAttribute("href"),
+      "https://1pagedungeons.itch.io/2025-anthology",
+    );
+    await p.click("main [data-a=expand]");
+    await p.waitForSelector("#paper img[src]");
     assert.deepEqual(errors, []);
     console.log(
-      "Both public collections, live map and icon previews, publisher URLs and credited four-icon ZIP OK",
+      "Public maps, deck variations, PDF sheets, adventures, publisher URLs and credited icon ZIP OK",
     );
   } finally {
     await b.close();

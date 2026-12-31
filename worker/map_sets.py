@@ -121,6 +121,43 @@ def describe(r):
     creator = r["who"] or ""
     stem = path.stem
     folders = path.parts[:-1] if r["member"] >= 0 else ()
+    # Keep the deck number, even when the publisher prefixes it with a
+    # render ID or numbers the decks in descending order.
+    if creator == "Derelict Maps" and folders and pack.startswith("Boarding Party"):
+        deck = re.search(r"-deck-?(\d+)-", stem)
+        if deck:
+            site = re.sub(r"^\d+ ", "", folders[0])
+            title = f"{site} · Deck {deck[1]}"
+            if r["ext"] == "pdf":
+                style = "Plan" if "Plan" in folders else "Colour"
+                label = style + " · " + stem.rsplit("-", 1)[-1].title()
+            elif "-plan" in stem:
+                label = "Plan · Named" if "-names" in stem else "Plan"
+            elif r["ext"] == "dd2vtt":
+                label = "Colour"
+            else:
+                label = ("Night" if "-night" in stem else "Day") + (
+                    " · Grid" if "-grid" in stem else " · Gridless"
+                )
+            return (creator, pack, title), title, label
+    if creator == "Roy Bijster":
+        museum = re.fullmatch(r"MUSEUM-(?:DAY|EVENING)_(-?[0-5])", stem)
+        if museum:
+            level = int(museum[1])
+            floor = {-1: "Basement", 0: "Ground floor", 5: "Roof"}.get(
+                level, f"Floor {level}"
+            )
+            title = f"Museum of Magic Items and Relics · {floor}"
+        elif stem in ("00-Ground-Floor", "01-Bed-Rooms"):
+            title = "The Seventh Sin · " + (
+                "Bedrooms" if stem.startswith("01") else "Ground floor"
+            )
+        elif stem in ("TheTree-daytime", "TheTree-nighttime"):
+            title = "Hall of the Forgotten Tree King"
+        else:
+            return
+        label = "Day" if "daytime" in str(path).lower() else "Night"
+        return (creator, pack, title), title, label
     labels = []
     bases = []
     dimensions = []

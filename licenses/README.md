@@ -4,16 +4,26 @@ The public shelf is curated for free downloads and personal, noncommercial games
 
 ## Scope of the expanded edition
 
-The current edition contains 329 approved originals and 23,703 separately downloadable archive members. Those 24,032 search results include both the source archives and their contents. Two archive-only offerings contain STL models and nonmusical dice recordings. They display a ZIP label.
+The current edition contains 443 approved originals and 23,925 separately downloadable archive members. Those 24,368 search results include both the source archives and their contents. Two archive-only offerings contain STL models and nonmusical dice recordings. They display a ZIP label.
 
 The current [grant ledger](reviewed.json) lists all approvals, including additional Trilemma adventures, maps, tiles, portraits, tokens, books, graphic assets and nonmusical dice effects. Individual approvals identify the exact publisher link, credit, licence and rationale. A publisher may specify different licences for different files on one page. For example, the two Lydia Comer archives have separate LICENSE.txt files. The free-listing review CSV is private and includes declined and unresolved items.
+
+### Battle maps and adventures
+
+The second expansion adds 114 original downloads from 50 free listings. The eight archives include 222 separately indexed files. No VTT module is needed.
+
+- [Roy Bijster](https://roybijster.nl/battle-maps/) licenses all three packs under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The museum also credits Ross McConnell’s [roof elements](https://2minutetabletop.com/product/buildings-pack/). Atlas groups the day and night PNGs and Universal VTT files by floor.
+- [Boarding Party](https://derelictmaps.itch.io/boarding-party) has five archives and a booklet. Each archive’s LICENSE.txt and the booklet specify [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). Keep the files unchanged and credit Derelict Maps. The 14 deck posts each include six PNGs, two Universal VTT files and five PDF print layouts.
+- Seven further Maps ’N’ Quests releases, including [Vampiric Manor](https://maps-n-quests.itch.io/vampiric-manor-60x40-ttrpg-encounter-map), specify [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The three manor floors have separate posts. Each map has four renders.
+- The [2025](https://1pagedungeons.itch.io/2025-anthology) and [2026](https://1pagedungeons.itch.io/2026-anthology) anthologies each collect ten dungeons under CC BY-SA 4.0. The ledger also records individual creators, collaborators, source pages and download labels for adventures in English and Italian. The adventure file count includes print variants and handouts.
+- [Midnight in Bonetown](https://catshavenolord.itch.io/midnight-in-bonetown), [Pale White Crown](https://riley-clark.itch.io/pale-white-crown), [Citadel of the Seven-Eyed Saint](https://riley-clark.itch.io/citadel-of-the-seven-eyed-saint) and [The Meeps](https://catshavenolord.itch.io/the-meeps) are limited to publisher-supplied text editions under CC BY-SA 4.0. Do not extend those grants to the illustrated editions.
 
 ### Additional public collections
 
 - [Endless Questing](https://endlessquesting.wordpress.com/map-gallery/) publishes its map gallery under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). All 16 originals were downloaded from the gallery's original-image links. Atlas displays the gallery titles, the creator's name, the source link and the licence.
 - [Game-icons.net](https://game-icons.net/) provides four PNG archives with 4,180 designs each. All four have the same contributor and filename inventory. The website’s [author list](https://game-icons.net/about.html) and the included licence notice establish the individual credits. The default is [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Viscious Speed and Zeromancer are exceptions named in the archive. The two entries credited to Various artists, [Infinity](https://game-icons.net/1x1/various-artists/infinity.html) and [Salmon](https://game-icons.net/1x1/various-artists/salmon.html), also specify CC0. This yields 16,220 CC BY files and 500 CC0 files. The publisher's licence notice stays inside each ZIP. Individual downloads retain the original bytes and their own attribution on the item page. Multi-file downloads also include credits. Equal filenames from different authors stay separate.
 
-The two additional free listings live in [collections.json](collections.json). Their private acquisition records use the same hash and path ledger as the original catalogue. Public eligibility still requires the specific file grants. Recheck all contributor counts, exception notices and individual licence terms before updating the archives.
+The additional free listings live in [collections.json](collections.json). Their private acquisition records use the same hash and path ledger as the original catalogue. Public eligibility still requires the specific file grants. Recheck all contributor counts, exception notices and individual licence terms before updating the archives.
 
 Map labels are for browsing. They never grant access. Only approved originals and eligible members of approved archives are exposed. Source designs, fonts, ancillary formats, sound files and related notes can remain inside their unmodified archive without separate public endpoints. CC0 dedications use the Creative Commons public domain URL. A separate Public domain label links to the artist’s explicit declaration. This is used for Gordy Higgins’s original artwork. Selected ZIPs include small, reviewed AppleDouble entries. They remain inside the unmodified archive only. Keep any creator notices in the file.
 

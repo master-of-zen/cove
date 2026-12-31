@@ -16,6 +16,8 @@ Administrators can download **FreeReview.csv** from the export controls. The rep
 
 ## Public library
 
+Browse [Roy Bijster’s fantasy maps](https://37.27.250.150:1337/#collection/376775), [Vampiric Manor](https://37.27.250.150:1337/#collection/376496) and [Boarding Party’s 14 decks](https://37.27.250.150:1337/#collection/376573). Open the [2025](https://37.27.250.150:1337/#item/376507) or [2026](https://37.27.250.150:1337/#item/376508) dungeon anthology for ten short adventures in each.
+
 Browse the [16 Endless Questing maps](https://37.27.250.150:1337/#collection/359721) and [Game-icons.net collection](https://37.27.250.150:1337/#collection/368676). The latter includes 4,180 icon designs, each available in four styles. A link like `#collection/359721` opens the collection containing that accessible item.
 
 Public browsing, search, previews, individual downloads and collections use a separate, reviewed catalogue. The licence selector narrows this collection. Open an item for the original source, credits and licence. **Download from Atlas** saves a local copy. The adjacent publisher link opens the original PDF or download page in a new tab. For itch.io, choose **Download Now** and look for the filename shown in Atlas. Individual maps link to their parent pack. Free listings in Discover also link to their publisher. Keep attribution and notices. Public bundles include CREDITS.txt.

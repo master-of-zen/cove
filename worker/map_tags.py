@@ -86,6 +86,13 @@ def classify(name, pack="", genre="", edits=None):
                 labels.add("cave")
             if number in {1, 5}:
                 labels.add("water")
+    if pack == "Roy Bijster Battle Maps":
+        if "thetree" in local or "tree king" in local:
+            labels.add("forest")
+        else:
+            labels.add("building")
+    if pack.startswith("Boarding Party - 14 Sci-Fi"):
+        labels.update({"battle", "space"})
     if "derelict maps sampler" in text:
         labels.add("battle")
     if "scenery" in labels or "tiles" in labels:

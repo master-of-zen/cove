@@ -174,7 +174,7 @@ def add(g):
             g["kind"]
             if idx < 0
             else g.get("memberKind", "Maps")
-            if ext != "pdf"
+            if ext != "pdf" or g.get("printMaps")
             else "Books"
         )
         title = display if idx < 0 else Path(n).stem.replace("_", " ")
@@ -404,7 +404,7 @@ def build():
     old = (OUT / "current").resolve()
     for r in db.execute(
         """select i.id,f.hash,i.member from items i join files f on f.id=i.fid
-        where i.ext in ('png','jpg','jpeg','webp','pdf','zip','rar','7z','dd2vtt') order by i.fid,i.member"""
+        where i.ext in ('png','jpg','jpeg','webp','pdf','zip','rar','7z','dd2vtt','md','txt') order by i.fid,i.member"""
     ).fetchall():
         try:
             name = f"{r[1]}_{r[2]}_thumb1.webp"

@@ -25,11 +25,14 @@ const pw = require(
     p.setDefaultTimeout(25000);
     await p.goto(host);
     await p.waitForSelector("main .tile img[src]");
+    const version = fs.readFileSync("Cargo.toml", "utf8").match(/^version\s*=\s*"([^"]+)"/m)[1];
+    assert.equal(await p.innerText(".brand .version"), "v" + version);
     assert.equal(await p.innerText("#access"), "Public library");
     assert.equal(await p.locator("nav [data-v=Admin]").count(), 0);
     await p.waitForTimeout(1200);
     for (let width of [1440, 390, 320]) {
       await p.setViewportSize({ width, height: 900 });
+      assert(await p.isVisible(".brand .version"));
       await p.screenshot({
         path: process.env.B + "/tmp/public" + width + ".png",
       });
@@ -116,6 +119,7 @@ const pw = require(
     await p.click("[data-a=close]");
     await p.click("#logout");
     await p.waitForSelector("#login input");
+    assert.equal(await p.innerText("#login .version"), "v" + version);
     await p.click("#guest");
     assert.deepEqual(errs, []);
     console.log(

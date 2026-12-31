@@ -175,6 +175,7 @@ def report():
                 check = f"{sum(x in ('Verified ZIP', 'File header verified') for x in docs_for)}/{len(docs_for)} file links confirmed"
             elif o["channel"] == "Direct":
                 check = {
+                    "open-roy-bijster": "Three original ZIPs verified with PNGs and Universal VTT maps",
                     "game-icons-png": "Four publisher ZIP downloads verified with matching contributor inventories",
                     "endless-questing-maps": "16 original images checked against the publisher gallery",
                     "iron": "Alternate creator page — five direct PDF downloads",

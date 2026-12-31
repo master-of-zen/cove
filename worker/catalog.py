@@ -253,6 +253,10 @@ def rows(fid, members, info, stamp):
         stem = Path(n).stem
         title = stem.replace("_", " ").strip()
         kind = category(n, e, cat)
+        if idx < 0:
+            kind = meta.get("fileKinds", {}).get(Path(n).name, kind)
+        elif meta.get("printMaps") and e == "pdf":
+            kind = "Maps"
         if who == "Game-icons.net" and idx >= 0 and e == "png":
             kind = "Assets"
         key = re.sub(

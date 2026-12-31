@@ -531,7 +531,7 @@ async fn read(
     if matches!(name.as_str(), "manage" | "pick") && !admin {
         return Err(DENY);
     }
-    let v = tokio::task::spawn_blocking(move || query(&db()?, &name, &q, admin))
+    let v = tokio::task::spawn_blocking(move || query(&*db()?, &name, &q, admin))
         .await
         .map_err(err)?
         .map_err(err)?;

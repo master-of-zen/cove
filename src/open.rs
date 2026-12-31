@@ -89,13 +89,13 @@ fn approvals() -> anyhow::Result<Grants> {
     Ok(grants)
 }
 
-fn public_db(root: &std::path::Path, asset: Option<i64>) -> anyhow::Result<Connection> {
-    let c = Connection::open_with_flags(
+fn public_db(root: &std::path::Path, asset: Option<i64>) -> anyhow::Result<Database> {
+    let c = Database::open(
         root.join(".atlas/data/atlas.db"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
     let approved = approvals()?;
-    let live = Connection::open_with_flags(
+    let live = Database::open(
         base().join("data/atlas.db"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
@@ -167,10 +167,6 @@ async fn read(Path(op): Path<String>, Query(q): Query<Params>) -> Reply {
 }
 type Asset = (PathBuf, String, String, String);
 fn lookup(dir: &std::path::Path, mode: &str, id: i64, n: u32) -> anyhow::Result<Option<Asset>> {
-    // Bound concurrent database open/close churn in galleries. This guard
-    // runs on the blocking pool and never covers file streaming or rendering.
-    static LOOKUP: Mutex<()> = Mutex::new(());
-    let _guard = LOOKUP.lock().unwrap_or_else(|e| e.into_inner());
     let c = public_db(dir, Some(id))?;
     let row = c
         .query_row(

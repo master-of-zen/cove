@@ -56,8 +56,42 @@ fn hash(p: &str) -> String {
 fn base() -> PathBuf {
     PathBuf::from(env::var_os("B").expect("B required"))
 }
-fn db() -> anyhow::Result<Connection> {
-    let c = Connection::open(base().join("data/atlas.db"))?;
+// Concurrent opens and WAL closes can deadlock in the bundled SQLite
+// on this NAS. Serialize just the handle operations across both catalogues.
+// Queries, preview generation and network transfers stay concurrent.
+static SQL_HANDLES: Mutex<()> = Mutex::new(());
+struct Database(Option<Connection>);
+
+impl Database {
+    fn open(path: PathBuf, flags: rusqlite::OpenFlags) -> rusqlite::Result<Self> {
+        let _guard = SQL_HANDLES.lock().unwrap_or_else(|e| e.into_inner());
+        Connection::open_with_flags(path, flags).map(|c| Self(Some(c)))
+    }
+}
+
+impl std::ops::Deref for Database {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.0.as_ref().expect("only taken during drop")
+    }
+}
+
+impl std::ops::DerefMut for Database {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.0.as_mut().expect("only taken during drop")
+    }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        let _guard = SQL_HANDLES.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.0.take());
+    }
+}
+
+fn db() -> anyhow::Result<Database> {
+    let c = Database::open(base().join("data/atlas.db"), rusqlite::OpenFlags::default())?;
     c.busy_timeout(Duration::from_secs(12))?;
     c.execute_batch("pragma foreign_keys=on; pragma temp_store=memory;")?;
     Ok(c)

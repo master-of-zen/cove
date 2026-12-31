@@ -40,6 +40,11 @@ def describe(who, pack, kind, member, name, ext):
     folder, _, file = name.replace("\\", "/").rpartition("/")
     if member < 0:
         folder = ""
+    if who == "Rough Gem Games" and member >= 0 and ext == "pdf":
+        if "5E" in file or "PF2E" in file or "Pathfinder 2E" in file:
+            system = "D&D 5e" if "5E" in file else "Pathfinder 2e"
+            label = system + (" · Print" if "Printer friendly" in file else "")
+            return (who, pack, kind, "systems"), pack, label
     # Curated standalone editions use the collection title followed by a
     # middle dot and an explicit format. Never merge numbered adventures.
     if member < 0 and pack and file.startswith(pack + " · "):

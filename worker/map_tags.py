@@ -93,6 +93,25 @@ def classify(name, pack="", genre="", edits=None):
             labels.add("building")
     if pack.startswith("Boarding Party - 14 Sci-Fi"):
         labels.update({"battle", "space"})
+    if pack in {"Hell or High Water", "On the Brink"}:
+        if "town map" in local:
+            labels.add("city")
+        else:
+            labels.add("battle")
+            if "kraken" in local or "pride of the heart" in local:
+                labels.add("water")
+            if "lighthouse" in local or "hospital" in local or "gatehouse" in local:
+                labels.add("building")
+    if pack == "The Harvest · 5e Battle Maps":
+        labels.add("building")
+    if "botanical garden" in local and "grid" in local:
+        if re.search(r"(?:gridded|gridless) \d+ \d+ caves", local):
+            labels.add("cave")
+        else:
+            labels.discard("cave")
+            labels.add("building")
+    if "rocky shore" in local or "swamp camp" in local:
+        labels.update({"wild", "water"})
     if "derelict maps sampler" in text:
         labels.add("battle")
     if "scenery" in labels or "tiles" in labels:

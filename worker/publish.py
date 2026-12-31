@@ -105,10 +105,20 @@ def add(g):
                     not member.isfile
                     or not lib.allowed(n)
                     or lib.ext(n) not in PICTURES | {"txt", "pdf"}
-                    or not 0 < member.size <= 2**31
+                    or not (0 if lib.ext(n) == "txt" else 1) <= member.size <= 2**31
                 ):
                     raise ValueError("Unexpected member")
                 if lib.ext(n) != "txt":
+                    # Solid archives can require decoding every preceding file.
+                    # Cache approved members in one pass, keyed only by hash and index.
+                    target = stage / ".atlas/cache" / f"{h}_{j}.{lib.ext(n)}"
+                    with target.open("xb") as out:
+                        for chunk in member.get_blocks():
+                            if out.tell() + len(chunk) > member.size:
+                                raise ValueError("Excess archive data")
+                            out.write(chunk)
+                        if out.tell() != member.size:
+                            raise ValueError("Truncated archive member")
                     entries.append((j, n, member.size))
     if dest.suffix.lower() == ".zip":
         # An approved archive may include design sources alongside its images.
@@ -145,7 +155,7 @@ def add(g):
                     and n.startswith("__MACOSX/")
                     and lib.allowed(n.replace("/._", "/"))
                     and Path(n).name.startswith("._")
-                    and 0 < m.file_size <= 256
+                    and 0 < m.file_size <= 512
                     and z.read(m).startswith(b"\x00\x05\x16\x07")
                 ):
                     hidden.add(idx)
@@ -177,6 +187,8 @@ def add(g):
             if ext != "pdf" or g.get("printMaps")
             else "Books"
         )
+        if idx >= 0:
+            kind = g.get("memberKinds", {}).get(n, kind)
         title = display if idx < 0 else Path(n).stem.replace("_", " ")
         if idx >= 0 and idx and ext in ("png", "jpg", "dd2vtt", "pdf"):
             if g["creator"] == "Derelict Maps":

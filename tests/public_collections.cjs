@@ -80,6 +80,23 @@ const assert = require("node:assert/strict"),
     );
     await p.click("main [data-a=expand]");
     await p.waitForSelector("#paper img[src]");
+    await p.click("#pop [data-a=close]");
+    await p.goto(host + "/#item/377218");
+    await p.waitForSelector('main [aria-label="D&D 5e"][aria-pressed=true]');
+    assert.equal(await p.locator("main .rendition").count(), 4);
+    await p.click('main [aria-label="Pathfinder 2e · Print"]');
+    await p.waitForSelector('main [data-v="377234"][aria-pressed=true]');
+    await p.click("main [data-a=expand]");
+    await p.waitForSelector("#paper img[src]");
+    await p.click("#pop [data-a=close]");
+    await p.goto(host + "/#item/377128");
+    await p.waitForSelector("main .post-preview img[src]");
+    assert.equal(await p.locator("main .rendition").count(), 60);
+    await p.click('main [aria-label="Night · Grid"]');
+    await p.waitForSelector('main [aria-label="Night · Grid"][aria-pressed=true]');
+    await p.goto(host + "/#item/376855");
+    await p.waitForSelector('main .publisher-download[href*="dungeon-pool"]');
+    assert.match(await p.locator("main .grant").innerText(), /Ross McConnell/);
     assert.deepEqual(errors, []);
     console.log(
       "Public maps, deck variations, PDF sheets, adventures, publisher URLs and credited icon ZIP OK",

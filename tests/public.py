@@ -107,6 +107,38 @@ for author, pack, editions in [
     assert public(query)["total"] == editions
     assert public(query + "&mode=mapsets")["total"] == 1
 
+# Check edition labels and actual file selection, not just the bundle title.
+for title, count in [("Hell+or+High+Water", 2), ("On+the+Brink", 4)]:
+    query = f"find?kind=Adventures&creator=Rough+Gem+Games&pack={title}"
+    assert public(query)["total"] == count
+    for system in ("D%26D+5e", "Pathfinder+2e"):
+        posts = public(query + "&mode=mapsets&system=" + system)
+        assert posts["total"] == 1
+        post = public("item?id=" + str(posts["items"][0]["id"]))
+        labels = {v["label"] for v in post["variations"]}
+        assert {"D&D 5e", "Pathfinder 2e"} <= labels and len(labels) == count
+
+query = "find?kind=Maps&maps=1&maptype=battle&creator=Nic%27s+Atlas"
+assert public(query)["total"] == 186
+cards = public(query + "&mode=mapsets")["items"]
+counts = []
+for card in cards:
+    variants = public("item?id=" + str(card["id"]))["variations"]
+    labels = {v["label"] for v in variants}
+    assert len(labels) == len(variants)
+    assert all(label.endswith(("Gridless", "Grid")) for label in labels)
+    counts.append(len(labels))
+assert sorted(counts) == [10, 16, 28, 32, 40, 60]
+
+for i in items:
+    if i["who"] == "2-Minute Tabletop":
+        assert i["kind"] == "Maps" and "Web " in i["name"]
+        assert "https://2minutetabletop.com/" in i["attr"]["credit"]
+        assert i["attr"]["licence"] == "CC BY-NC 4.0"
+        assert by_id[i["offer"]]["downloadUrl"].startswith(
+            "https://2minutetabletop.com/product/"
+        )
+
 assert public("find?scope=discover&cost=paid")["total"] == 0
 assert public("find?scope=discover&owned=missing")["total"] == 0
 # Several open Trilemma PDFs contain both words in the body or footer.

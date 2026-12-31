@@ -121,6 +121,17 @@ def describe(r):
     creator = r["who"] or ""
     stem = path.stem
     folders = path.parts[:-1] if r["member"] >= 0 else ()
+    if creator == "Nic's Atlas" and folders:
+        match = re.fullmatch(r"\d+\.\d+_(.+?)_(\[.+\])", stem)
+        if match and folders[-1] in {"01_Gridless", "02_Gridded"}:
+            scene = match[1]
+            flags = [
+                flag
+                for flag in re.findall(r"\[([^\]]+)\]", match[2])
+                if not re.fullmatch(r"\d+(x\d+|dpi)", flag)
+            ]
+            flags.append("Grid" if folders[-1] == "02_Gridded" else "Gridless")
+            return (creator, pack, scene), scene, " · ".join(flags)
     # Keep the deck number, even when the publisher prefixes it with a
     # render ID or numbers the decks in descending order.
     if creator == "Derelict Maps" and folders and pack.startswith("Boarding Party"):

@@ -257,6 +257,8 @@ def rows(fid, members, info, stamp):
             kind = meta.get("fileKinds", {}).get(Path(n).name, kind)
         elif meta.get("printMaps") and e == "pdf":
             kind = "Maps"
+        if idx >= 0:
+            kind = meta.get("memberKinds", {}).get(n, kind)
         if who == "Game-icons.net" and idx >= 0 and e == "png":
             kind = "Assets"
         key = re.sub(

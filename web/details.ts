@@ -20,6 +20,41 @@ const sourceLink = (o) =>
       E(o.creator + " ↗") +
       "</a>"
     : "";
+function publisherDownload(o, item = null) {
+  if (o.price !== 0) return "";
+  let url;
+  try {
+    url = new URL(o.downloadUrl || o.url);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return "";
+  const itch = url.hostname.endsWith(".itch.io");
+  const pdf = /\.pdf$/i.test(url.pathname);
+  const label = pdf
+    ? "Download publisher PDF"
+    : itch
+      ? "Download from itch.io"
+      : "Publisher download page";
+  const file = o.downloadName || item?.path?.split("/").pop();
+  const hint = pdf
+    ? ""
+    : [
+        itch ? "Select Download Now on itch.io." : "",
+        file ? (item?.member >= 0 ? "Included in " : "Look for ") + file : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+  return (
+    '<div class="publisher"><a class="publisher-download" href="' +
+    E(url.href) +
+    '" target="_blank" rel="noopener noreferrer">' +
+    label +
+    " ↗</a>" +
+    (hint ? "<small>" + E(hint) + "</small>" : "") +
+    "</div>"
+  );
+}
 let clickTimer,
   serial = 0,
   cleanup = () => {};
@@ -96,7 +131,11 @@ const starLabel = (i) =>
 function actions(i) {
   return (
     '<div class="row">' +
-    btn("download", "Download", i.id, "gold") +
+    btn("download", "Download from Atlas", i.id, "gold") +
+    [...new Set(i.offers.map(({ info }) => publisherDownload(info, i)))].join(
+      "",
+    ) +
+    '</div><div class="row">' +
     btn("star", starLabel(i), i.id) +
     btn("copy", "Copy link", i.id) +
     (i.kind === "Packs" ? btn("contents", "Browse contents") : "") +
@@ -255,13 +294,14 @@ Object.assign(act, {
     modal(
       o.title,
       '<div class="row">' +
-        sourceLink(o) +
+        (publisherDownload(o) || sourceLink(o)) +
         (saved
           ? btn("owned", saved + " downloaded", id, "gold")
-          : "<small>No verified download</small>") +
+          : "<small>Not in Atlas</small>") +
         "</div>" +
         rights(o) +
         facts({
+          Creator: o.creator,
           Platform: o.channel,
           Price:
             o.price == null

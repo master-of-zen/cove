@@ -756,6 +756,16 @@ dialog button {
 .welcome .link {
   margin-left: auto;
 }
+.publisher {
+  overflow-wrap: anywhere;
+}
+.publisher a {
+  text-underline-offset: 4px;
+}
+.publisher small {
+  margin-top: 6px;
+  white-space: normal;
+}
 .grant {
   border-left: 2px solid var(--gold);
   margin: 14px 0;

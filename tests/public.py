@@ -35,6 +35,23 @@ assert all(
 )
 assert all(not i["path"].startswith("TTRPG/") for i in items)
 assert public("find?ids=1,224,225")["total"] == 1
+offers = [r["info"] for r in public("find?scope=discover&limit=120")["items"]]
+assert len(offers) == len(grants)
+by_id = {o["id"]: o for o in offers}
+for sha, grant in grants.items():
+    o = by_id["open-" + sha[:24]]
+    assert o["price"] == 0 and o["downloadName"] == grant["name"]
+    assert o["url"] == grant["source"]
+    if o["url"] == "https://www.dndbeyond.com/srd":
+        folder = "5.1" if "v5.1" in grant["name"] else "5.2"
+        assert (
+            o["downloadUrl"]
+            == f"https://media.dndbeyond.com/compendium-images/srd/{folder}/{grant['name']}"
+        )
+    else:
+        assert o["downloadUrl"] == grant["source"]
+for i in items:
+    assert by_id[i["offer"]]["url"] == i["attr"]["source"]
 assert public("find?scope=discover&cost=paid")["total"] == 0
 assert public("find?scope=discover&owned=missing")["total"] == 0
 assert public("find?q=Forgotten+Adventures")["total"] == 0
@@ -100,6 +117,7 @@ if os.environ.get("CHECK_ALL"):
     for i in originals:
         ident = i["id"]
         d = public("item?id=" + str(ident))
+        assert d["offers"][0]["info"] == by_id[i["offer"]]
         assert d["hash"] in grants and d["attr"]["terms"].endswith(
             grants[d["hash"]]["licence"] + "/"
         )

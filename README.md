@@ -12,7 +12,7 @@ Atlas serves a public collection and a private tabletop library from the NAS. Ru
 
 ## Public library
 
-Public browsing, search, previews, individual downloads and collections use a separate, reviewed catalogue. The licence selector narrows this collection. Open an item for the original source, credits and licence. Keep attribution and notices. Public bundles include CREDITS.txt.
+Public browsing, search, previews, individual downloads and collections use a separate, reviewed catalogue. The licence selector narrows this collection. Open an item for the original source, credits and licence. **Download from Atlas** saves a local copy. The adjacent publisher link opens the original PDF or download page in a new tab. For itch.io, choose **Download Now** and look for the filename shown in Atlas. Individual maps link to their parent pack. Free listings in Discover also link to their publisher. Keep attribution and notices. Public bundles include CREDITS.txt.
 
 The public collection is for private games. Some licences limit commercial use, derivatives or how adaptations can be shared. See the [review ledger and publication process](licenses/README.md). Free prices, admin notes and new downloads never grant public visibility. The full private catalogue, AI image search, private metadata and administrative tools require sign-in. Public and privileged viewer preferences are stored separately.
 

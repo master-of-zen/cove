@@ -190,6 +190,14 @@ def add(g):
                     "update items set attr=? where id=?",
                     (json.dumps(attrs, ensure_ascii=False), i),
                 )
+    # Keep the attribution page separate from the publisher's file URL.
+    # itch.io issues temporary links, so use the stable project page there.
+    download = g["source"]
+    srd = re.fullmatch(
+        r"(?:[A-Z]{2}_)?SRD_CC_v(5\.[12])(?:\.1)?(?:_[A-Z]{2})?\.pdf", name
+    )
+    if download == "https://www.dndbeyond.com/srd" and srd:
+        download = f"https://media.dndbeyond.com/compendium-images/srd/{srd[1]}/{name}"
     info = dict(
         id=oid,
         title=display,
@@ -198,6 +206,8 @@ def add(g):
         price=0,
         method="Original download",
         url=g["source"],
+        downloadUrl=download,
+        downloadName=name,
         keep=licence,
         terms=link,
         credit=g["credit"],

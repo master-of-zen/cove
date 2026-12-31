@@ -39,6 +39,16 @@ const pw = require(
     await p.locator("main .tile").first().click();
     await p.waitForSelector("#art img[src]");
     assert((await p.innerText(".grant")).includes("CC BY-NC"));
+    const external = p.locator("#body .publisher-download");
+    assert.match(
+      await external.getAttribute("href"),
+      /^https:\/\/[\w-]+\.itch\.io\//,
+    );
+    assert.equal(await external.getAttribute("target"), "_blank");
+    assert.match(
+      await p.innerText("#body .publisher small"),
+      /Included in .+\.zip/,
+    );
     const ready = p.waitForEvent("download");
     await p.click("[data-a=download]");
     const download = await ready;
@@ -55,11 +65,19 @@ const pw = require(
     await p.waitForSelector("main .tile");
     await p.locator("main .tile").first().click();
     await p.waitForSelector("#settings .grant");
+    assert.match(
+      await p.getAttribute("#settings .publisher-download", "href"),
+      /^https:\/\//,
+    );
     await p.click("#settings [data-a=dismiss]");
     await p.goto(host + "/#item/230");
     await p.waitForSelector("main .grant details");
+    const pdf =
+      "https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf";
+    assert.equal(await p.getAttribute("main .publisher-download", "href"), pdf);
     await p.click("main [data-a=expand]");
     await p.waitForSelector("#paper img[src]");
+    assert.equal(await external.getAttribute("href"), pdf);
     await p.click("[data-a=close]");
     await p.click("#logout");
     await p.waitForSelector("#login input");

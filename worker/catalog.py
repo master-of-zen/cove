@@ -279,6 +279,25 @@ def contents(p):
                     yield j, m.pathname, m.size
 
 
+# Some source records describe a creator or membership rather than the files.
+# Preserve those URLs for attribution and expose a separate stable download page.
+DOWNLOAD_PAGES = {
+    "tta": "https://www.tabletopaudio.com/",
+    "tril": "https://blog.trilemma.com/search/label/adventure",
+    "pry": "https://www.patreon.com/cw/prihodnik/posts",
+}
+
+
+def update_download_pages():
+    for key, url in DOWNLOAD_PAGES.items():
+        c.execute(
+            """update offers set info=json_set(info,'$.downloadUrl',?)
+               where id=? and json_extract(info,'$.price')=0
+               and json_extract(info,'$.downloadUrl') is not ?""",
+            (url, key, url),
+        )
+
+
 def inventory():
     meta = {}
     for who in json.loads((WF / "source/catalogue.json").read_text())["creators"]:
@@ -304,6 +323,7 @@ def inventory():
             "insert or replace into settings values('catalog_stamp',?)",
             (str((WF / "source/catalogue.json").stat().st_mtime_ns),),
         )
+    update_download_pages()
     for r in c.execute(
         "select id,info from offers where id in ('coc-investigators','coc-adventures','dnd-sheets')"
     ):

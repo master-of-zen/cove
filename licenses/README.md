@@ -2,6 +2,21 @@
 
 The public shelf is curated for free downloads and personal, noncommercial games. Each entry in [reviewed.json](reviewed.json) approves exactly one SHA-256 and its specific evidence and credits. A creator, a zero price, a membership, checkout access or a private-game permission alone cannot authorize public hosting. These checks rely on the licence notices supplied by the publishers. They cannot establish ownership of every third-party element. No endorsement by the publishers is implied.
 
+## Tom Cartos
+
+Cartography by [Tom Cartos](https://www.tomcartos.com/). [Tom’s Open Map License](https://www.tomcartos.com/toms-open-map-license) permits digital distribution of eligible free, watermarked battlemaps. [The public gallery](https://37.27.250.150:1337/#tomcartos) contains 1,171 fantasy files and 383 TC Modern files across 581 posts. The review covers each original image at a scale of one inch to five feet. The ledger records the publisher post, source archive checksum, member name, dimensions, watermark and author review. The [fantasy](https://mab.to/Br3eU06a9J9Gi/eu1) and [modern](https://mab.to/xqvGbT2oCJusP/eu1) folders also contain files outside this review.
+
+Keep the image intact and the watermark visible, including in previews. Keep the credit and artist link with the map. Review the full terms before reuse. The licence excludes unwatermarked high-resolution editions, third-party collaborations, commissions and other map scales. It also restricts AI training, products containing AI-generated media, NFTs and harmful uses. Coding assistance is permitted. Atlas grants no sublicence and implies no endorsement. The 516 private files include bonus editions and maps without enough evidence for public hosting.
+
+The private NAS folder `../.atlas/originals/Tom Cartos/` retains 33 MyAirBridge archives and 38 Patreon ZIPs. They supplied 2,177 map occurrences, including 107 repeated copies, for 2,070 distinct files in 717 posts. Three bulk archives each failed one member CRC check. Replacements from the publisher’s Sphinx Lair, Boutique Riverside Hotel and Local Music Venue ZIPs matched the expected CRCs. The damaged archives and repeat transfers stay outside the served library.
+
+- `Downloads.csv` records archive checksums, sources and recoveries.
+- `Atlas variants.csv` links every file to its Cove path, archive members, checksums, review decision and applicable posts.
+- `Source review.csv` lists the publisher pages checked and gaps in the evidence.
+- `Transfer exceptions.csv` records the quarantined retries.
+
+Run `tests/tomcartos.cjs` against the public site for gallery, credit, variant and mobile checks. The public API regression test verifies the Local Music Venue ZIP and credits.
+
 ## Czepeku
 
 Czepeku’s [commercial licence](https://www.czepeku.com/blog/commercial-use-licence) excludes standalone rehosting. I found no separate grant to redistribute the individual maps in these free packs. Keep the files and previews out of the guest library. The [public guide](https://37.27.250.150:1337/#czepeku) links to the [welcome pack](https://www.czepeku.com/), [Free RPG Day](https://discover.czepeku.com/free-rpg-day-2026/), [Holiday Crawl](https://www.czepeku.com/holiday-crawl-2026) and 16 creator posts. Email signup, event access or Patreon access may be required. The creator controls availability.
@@ -12,7 +27,7 @@ Use `tests/czepeku.cjs` for browser checks. The publisher links contain no Drive
 
 ## Scope of the expanded edition
 
-The current edition contains 1,066 approved originals and 24,176 separately downloadable archive members. Those 25,242 search results include both the source archives and their contents. Two archive-only offerings contain STL models and nonmusical dice recordings. They display a ZIP label.
+The current edition contains 2,620 approved originals and 24,176 separately downloadable archive members. Those 26,796 search results include both the source archives and their contents. Two archive-only offerings contain STL models and nonmusical dice recordings. They display a ZIP label.
 
 The current [grant ledger](reviewed.json) lists all approvals, including additional Trilemma adventures, maps, tiles, portraits, tokens, books, graphic assets and nonmusical dice effects. Individual approvals identify the exact publisher link, credit, licence and rationale. A publisher may specify different licences for different files on one page. For example, the two Lydia Comer archives have separate LICENSE.txt files. The free-listing review CSV is private and includes declined and unresolved items.
 

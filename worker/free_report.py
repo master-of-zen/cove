@@ -197,7 +197,7 @@ def report():
                 check = "Page: " + d["buttons"][0]
             else:
                 check = "No public download action located"
-        if key.startswith("cze-") and result and d.get("status") == 200:
+        if key.startswith(("cze-", "tom-")) and result and d.get("status") == 200:
             check = o["method"] + " • original files verified"
         paths = saved[key]
         released = [public[h] for h in paths if h in public]
@@ -222,6 +222,8 @@ def report():
             label = "Page unavailable — rights unresolved"
         if key.startswith("cze-") and paths and not released:
             label = "Private games only. No verified standalone redistribution grant."
+        if key.startswith("tom-") and paths:
+            label = "Private except for individually approved TOM licence files."
         if released and len(released) == len(paths):
             label = "All saved originals reviewed for publication"
         elif flags:

@@ -121,7 +121,7 @@ def describe(r):
     creator = r["who"] or ""
     stem = path.stem
     folders = path.parts[:-1] if r["member"] >= 0 else ()
-    if creator in {"2-Minute Tabletop", "Czepeku"} and r["member"] < 0 and pack:
+    if creator in {"2-Minute Tabletop", "Czepeku", "Tom Cartos"} and r["member"] < 0 and pack:
         # Only group files explicitly named for this product. The private
         # gallery JPEG can still be browsed as the last rendition.
         prefix = pack + " · Battle Map · "
@@ -302,6 +302,15 @@ def order(r, label):
     flags = label.split(" · ")
     phase = next((int(s.split()[1]) for s in flags if re.fullmatch(r"Phase \d+", s)), 0)
     area = 0
+    if r["who"] == "Tom Cartos":
+        return (
+            r["ext"] not in RENDER,
+            "Full Map" not in flags,
+            "Night" in label or "Clean" in label,
+            "Gridless" not in flags,
+            label,
+            r["id"],
+        )
     if r["who"] == "Czepeku":
         # Prefer an original gridless still before alternate treatments and video.
         return (

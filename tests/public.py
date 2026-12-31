@@ -37,6 +37,13 @@ assert all(
     and (
         i["attr"].get("terms", "").startswith("https://creativecommons.org/")
         or (
+            i["who"] == "Tom Cartos"
+            and i["attr"]["licence"] == "Tom’s Open Map License"
+            and i["attr"]["terms"] == "https://www.tomcartos.com/toms-open-map-license"
+            and "https://www.tomcartos.com/" in i["attr"]["credit"]
+            and i["member"] == -1 and i["ext"] in {"jpg", "jpeg", "png"}
+        )
+        or (
             i["attr"].get("licence") == "Public domain"
             and i["attr"]["terms"] == i["attr"]["source"]
         )
@@ -129,6 +136,23 @@ for card in cards:
     assert all(label.endswith(("Gridless", "Grid")) for label in labels)
     counts.append(len(labels))
 assert sorted(counts) == [10, 16, 28, 32, 40, 60]
+
+tom = [i for i in items if i["who"] == "Tom Cartos"]
+assert len(tom) == 1554 and len({i["pack"] for i in tom}) == 581
+assert public("find?creator=Tom+Cartos&kind=Maps&mode=mapsets&limit=1")["total"] == 581
+assert all(by_offer[i["offer"]]["licence"] == "tom" for i in tom)
+venue = [i for i in tom if i["pack"] == "Local Music Venue"]
+assert len(venue) == 4
+r = s.post(base + "/open/bundle", json=[i["id"] for i in venue], timeout=60)
+r.raise_for_status()
+with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+    credit = z.read("CREDITS.txt").decode()
+    assert len(z.namelist()) == 5
+    assert credit.count("Cartography by Tom Cartos") == 4
+    assert "https://www.tomcartos.com/toms-open-map-license" in credit
+    for i in venue:
+        data = z.read(f"{i['id']}-{i['name']}")
+        assert hashlib.sha256(data).hexdigest() == by_offer[i["offer"]]["sha256"]
 
 masters = [i for i in items if i["who"] == "2-Minute Tabletop"]
 assert len(masters) == 606
@@ -254,7 +278,13 @@ if os.environ.get("CHECK_ALL"):
         d = public("item?id=" + str(ident))
         assert d["offers"][0]["info"] == by_id[i["offer"]]
         grant = grants[d["hash"]]
-        if grant["licence"] == "public-domain":
+        if grant["licence"] == "tom":
+            assert d["attr"]["terms"] == "https://www.tomcartos.com/toms-open-map-license"
+            assert grant["watermark"] in {"TOM CARTOS", "TC MODERN"}
+            assert grant["soleAuthor"] and not grant["commission"]
+            assert grant["release"].startswith("https://www.patreon.com/")
+            assert grant["archiveMember"] and len(grant["archiveSha256"]) == 64
+        elif grant["licence"] == "public-domain":
             assert d["attr"]["terms"] == grant["source"]
         else:
             assert d["attr"]["terms"].endswith(grant["licence"] + "/")

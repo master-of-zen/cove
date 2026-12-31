@@ -206,6 +206,7 @@ function pic(i) {
   return (
     '<span class="pic' +
     (lightPreview(i) ? " light-preview" : "") +
+    ((i.info?.creator || i.who) === "Tom Cartos" ? " whole-map" : "") +
     '"><b>' +
     E(i.ext?.toUpperCase() || i.info?.channel) +
     "</b>" +
@@ -351,6 +352,8 @@ function publisherGuide(term = "") {
 }
 
 function route() {
+  if (location.hash === "#tomcartos")
+    return { page: "Maps", creator: "Tom Cartos" };
   if (location.hash === "#czepeku")
     return { page: "Maps", q: "Czepeku" };
   if (/^#item\/\d+$/.test(location.hash))
@@ -635,6 +638,7 @@ function browseBar(mapMode = false) {
           "licence",
           {
             "": "All licences",
+            "Tom’s Open Map License": "Tom’s Open Map License",
             "Public domain": "Public domain",
             "CC0 1.0": "CC0 1.0",
             "CC BY 3.0": "CC BY 3.0",
@@ -1053,9 +1057,14 @@ async function render() {
         ? /\bczepeku\b/i.test(term) || (!count && term.trim().length >= 4)
           ? publisherGuide(term)
           : !term && (disc || page === "Maps") && !s.maptype && !s.terrain && !s.grid
-            ? '<p class="publisher"><a href="#czepeku">Czepeku · Free downloads from the creator →</a></p>'
+            ? '<p class="publisher"><a href="#tomcartos">Tom Cartos · Free battle maps →</a> · <a href="#czepeku">Czepeku · Free downloads from the creator →</a></p>'
             : ""
         : "";
+    if (!offset && (s.creator === "Tom Cartos" || /\btom cartos\b/i.test(term)))
+      html += '<p class="publisher">Cartography by <a target="_blank" rel="noreferrer" href="https://www.tomcartos.com/">Tom Cartos</a> · ' +
+        '<a target="_blank" rel="noreferrer" href="https://www.tomcartos.com/toms-open-map-license">Licence for eligible watermarked maps ↗</a> · ' +
+        '<a target="_blank" rel="noreferrer" href="https://mab.to/Br3eU06a9J9Gi/eu1">Fantasy ↗</a> · ' +
+        '<a target="_blank" rel="noreferrer" href="https://mab.to/xqvGbT2oCJusP/eu1">TC Modern ↗</a></p>';
     html += guide;
     html += count
       ? mode === "table"
@@ -1382,8 +1391,8 @@ document.onchange = (e) => {
     go({ ...state, [i.dataset.filter]: i.value, offset: 0 });
 };
 document.onclick = async (e) => {
-  if ((e.target as Element).closest('a[href="#czepeku"]') &&
-      location.hash === "#czepeku" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+  if (["#czepeku", "#tomcartos"].includes(location.hash) &&
+      (e.target as Element).closest('a[href="' + location.hash + '"]') && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     e.preventDefault();
     return go(route());
   }

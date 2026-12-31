@@ -364,6 +364,7 @@ main {
   aspect-ratio: 0.77;
   background: #0d171c;
 }
+.pic.whole-map > img,
 .books .pic img,
 .contain .pic img {
   object-fit: contain;
@@ -940,6 +941,10 @@ dialog button {
   top: 8px;
   left: 8px;
   box-shadow: 0 1px 5px #0006;
+}
+.tile-image:has(.whole-map) .set-badge {
+  position: static;
+  margin-bottom: 6px;
 }
 .line .tile-image .set-badge {
   font-size: 12px;

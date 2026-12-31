@@ -254,7 +254,9 @@ def rows(fid, members, info, stamp):
         title = stem.replace("_", " ").strip()
         kind = category(n, e, cat)
         if idx < 0:
-            if who == "2-Minute Tabletop" and stem.startswith(pack + " · Battle Map · "):
+            if who in {"2-Minute Tabletop", "Tom Cartos"} and stem.startswith(
+                pack + " · Battle Map · "
+            ):
                 kind = "Maps"
             kind = meta.get("fileKinds", {}).get(Path(n).name, kind)
         elif meta.get("printMaps") and e == "pdf":

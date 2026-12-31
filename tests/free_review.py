@@ -69,6 +69,18 @@ czepeku = {
     sha for key, files in live.items() if key.startswith("cze-") for sha in files
 }
 assert len(czepeku) == 2008 and czepeku.isdisjoint(grants)
+tom = {sha for key, files in live.items() if key.startswith("tom-") for sha in files}
+tom_grants = {
+    g["sha256"]
+    for g in json.loads(Path("licenses/reviewed.json").read_text())
+    if g["creator"] == "Tom Cartos" and g["licence"] == "tom"
+}
+assert len(tom) == 2070 and len(tom_grants) == 1554
+assert tom.intersection(grants) == tom_grants
+assert all(
+    by_key[key]["Publisher download"] == offers[key]["url"]
+    for key in live if key.startswith("tom-")
+)
 for row in rows("Queue.csv"):
     assert row["Record ID"] not in live, "Obsolete offer-level hold"
 print(

@@ -29,6 +29,7 @@ CODES = {
     "by-nc-sa/4.0",
     "zero/1.0",
     "public-domain",
+    "tom",
 }
 PICTURES = {"jpg", "jpeg", "png", "webp"}
 PACKS = {"zip", "rar", "7z"}
@@ -91,6 +92,32 @@ def add(g):
     if code == "public-domain":
         licence = "Public domain"
         link = g["source"]
+    if code == "tom":
+        licence = "Tom’s Open Map License"
+        link = "https://www.tomcartos.com/toms-open-map-license"
+        if not (
+            g["creator"] == "Tom Cartos"
+            and g["kind"] == "Maps"
+            and lib.ext(name) in {"jpg", "jpeg", "png"}
+            and g["credit"] == "Cartography by Tom Cartos · https://www.tomcartos.com/"
+            and g["source"] in {
+                "https://mab.to/Br3eU06a9J9Gi/eu1",
+                "https://mab.to/xqvGbT2oCJusP/eu1",
+                g.get("release"),
+            }
+            and re.fullmatch(
+                r"https://www\.patreon\.com/(?:(?:tomcartos|TCModern)/)?posts/[A-Za-z0-9_-]*\d{7,}",
+                g.get("release", ""),
+            )
+            and g.get("downloadUrl", g["source"]) == g["source"]
+            and re.fullmatch("[a-f0-9]{64}", g.get("archiveSha256", ""))
+            and g.get("watermark") in {"TOM CARTOS", "TC MODERN"}
+            and "free" in g.get("archiveMember", "").lower()
+            and g.get("scale") == "1 inch = 5 feet"
+            and g.get("soleAuthor") is True
+            and g.get("commission") is False
+        ):
+            raise ValueError("Incomplete TOM battlemap review")
     oid = "open-" + h[:24]
     entries = [(-1, name, s.st_size)]
     if lib.ext(name) in PACKS - {"zip"}:
@@ -411,6 +438,19 @@ def build():
 
     map_sets.refresh(db)
     prepare_icons()
+    # The TOM review covers only intact, watermarked stills. Render the
+    # whole frame at its original aspect ratio. Fail the edition on a bad image.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        stills = [
+            item(i)
+            for (i,) in db.execute(
+                "select i.id from items i join grants g on i.fid=g.fid "
+                "where json_extract(g.approval,'$.licence')='tom'"
+            )
+        ]
+        list(pool.map(lambda row: make(row, "thumb"), stills))
     # A thumbnail depends on the exact original and member, never on private
     # annotations. Reuse only thumbnails already in the previous public edition.
     old = (OUT / "current").resolve()

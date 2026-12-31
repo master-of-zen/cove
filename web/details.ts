@@ -76,7 +76,9 @@ function rights(a) {
     ' ↗</a> · <a target="_blank" rel="noreferrer" href="' +
     E(a.source || a.url) +
     '">Source ↗</a></div><small>' +
-    E(a.credit) +
+    (a.terms === "https://www.tomcartos.com/toms-open-map-license"
+      ? 'Cartography by <a href="https://www.tomcartos.com/" target="_blank" rel="noreferrer">Tom Cartos ↗</a> · Keep the watermark visible. No edits, AI training or NFT use. See full terms before reuse.'
+      : E(a.credit)) +
     "</small><small>Original unchanged · " +
     E((a.licence || a.keep).includes("NC") ? "Noncommercial use · " : "") +
     E((a.licence || a.keep).includes("ND") ? "No sharing adaptations · " : "") +
@@ -174,7 +176,7 @@ function variationStrip(i) {
           '" aria-label="' +
           E(v.label) +
           '">' +
-          pic(v) +
+          pic({ ...v, who: v.who || i.who }) +
           "<span>" +
           E(v.label) +
           "</span></button>",

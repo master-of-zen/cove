@@ -86,16 +86,36 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             .map(|t| format!("\"{t}\"*"))
             .collect::<Vec<_>>()
     };
-    let mut clause = tokens(q);
+    let taxonomy = setting(c, "taxonomy")?;
+    let mut clause: Vec<String> = vec![];
+    for w in q.split_whitespace().take(16) {
+        let mut variants = tokens(w);
+        if let Some(aliases) = taxonomy["aliases"].as_object() {
+            for (key, value) in aliases {
+                if key.eq_ignore_ascii_case(w)
+                    || value
+                        .as_str()
+                        .unwrap_or("")
+                        .split(',')
+                        .any(|a| a.trim().to_lowercase() == w.to_lowercase())
+                {
+                    variants.extend(tokens(key));
+                    variants.extend(tokens(value.as_str().unwrap_or("")));
+                }
+            }
+        }
+        if !variants.is_empty() {
+            clause.push(format!("({})", variants.join(" OR ")))
+        }
+    }
     let any = tokens(text(p, "any"));
     if !any.is_empty() {
         clause.push(format!("({})", any.join(" OR ")))
     }
-    let mut join = "items i join files f on f.id=i.fid".to_string();
+    let join = "items i join files f on f.id=i.fid".to_string();
     if !clause.is_empty() {
-        join.push_str(" join search on search.rowid=i.id");
-        cond.push("search match ?".into());
-        args.push(clause.join(" AND "));
+        cond.push("i.id in (select rowid from search where search match ? union select iid from pages where pages match ?)".into());
+        args.extend([clause.join(" AND "), clause.join(" AND ")]);
     }
     let neg = tokens(text(p, "exclude"));
     if !neg.is_empty() {
@@ -108,12 +128,44 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         ("creator", "i.who"),
         ("group", "i.grp"),
         ("variant", "i.variant"),
-        ("offer", "i.offer"),
         ("pack", "i.pack"),
     ] {
         if !text(p, k).is_empty() {
-            cond.push(format!("{col}=?"));
+            if k == "kind" {
+                cond.push("(i.kind=? or instr(i.kind,?||'/')=1)".into());
+                args.push(text(p, k).to_owned());
+            } else {
+                cond.push(format!("{col}=?"));
+            }
             args.push(text(p, k).to_owned())
+        }
+    }
+    if !text(p, "offer").is_empty() {
+        cond.push("i.fid in (select fid from sources where offer=?)".into());
+        args.push(text(p, "offer").into())
+    }
+    for k in ["system", "language", "genre", "tags"].into_iter().chain(
+        taxonomy["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(V::as_str),
+    ) {
+        for term in text(p, k)
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .take(10)
+        {
+            cond.push("instr(lower(coalesce((select value from json_each(i.edited) where key=?),(select value from offers o,json_each(o.info) where o.id=i.offer and key=?),'')),lower(?))>0".into());
+            args.extend([k.into(), k.into(), term.into()]);
+        }
+    }
+    for (k, op) in [("minMB", ">="), ("maxMB", "<=")] {
+        if let Ok(n) = text(p, k).parse::<f64>() {
+            if n.is_finite() {
+                cond.push(format!("i.size{op}{}", (n * 1048576.) as i64))
+            }
         }
     }
     if num(p, "fid") > 0 {
@@ -191,6 +243,32 @@ fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<
                 )?);
             }
             Ok(r)
+        }
+        "pages" => {
+            let id = num(p, "id");
+            let mut out = list(
+                c,
+                &format!(
+                    "select page,body from pages where iid={id} and page={}",
+                    num(p, "page")
+                ),
+                &[],
+            )?;
+            let words = text(p, "q")
+                .split_whitespace()
+                .map(|v| format!("\"{}\"*", v.replace('"', "")))
+                .take(8)
+                .collect::<Vec<_>>();
+            let hits = if words.is_empty() {
+                vec![]
+            } else {
+                list(
+                    c,
+                    &format!("select page from pages where iid={id} and pages match ? limit 80"),
+                    &[words.join(" AND ")],
+                )?
+            };
+            Ok(json!({"text":out.pop(),"hits":hits}))
         }
         "folders" => Ok(json!(list(
             c,
@@ -318,9 +396,30 @@ async fn picture(Path(name): Path<String>, r: Request) -> Reply {
     )
     .await
 }
+async fn save(axum::Extension(admin): axum::Extension<bool>, Json(v): Json<V>) -> Reply {
+    if !admin {
+        return Err(DENY);
+    }
+    let k = v["key"].as_str().ok_or(BAD)?;
+    if !matches!(k, "taxonomy" | "preferences" | "config" | "decisions") || !v["value"].is_object()
+    {
+        return Err(BAD);
+    }
+    let mut c = db().map_err(err)?;
+    let t = c.transaction().map_err(err)?;
+    t.execute("insert into journal(ts,op,detail) select unixepoch(),?,v from settings where k=? and k!='preferences'",[k,k]).map_err(err)?;
+    t.execute(
+        "insert or replace into settings values(?,?)",
+        [k, &v["value"].to_string()],
+    )
+    .map_err(err)?;
+    t.commit().map_err(err)?;
+    ok(json!({"ok":true}))
+}
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/read/{name}", get(read))
+        .route("/admin/save", post(save))
         .route("/asset/{kind}/{id}", get(asset))
         .route("/picture/{name}", get(picture))
 }

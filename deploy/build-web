@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p "$B/static" "$B/public"
+cp web/{package.json,bun.lock} "$B/static/"
+cp web/{style.css,index.html,spirit-sunrise.svg} "$B/public/"
+cp "$B/data/font.ttf" "$B/public/"
+cat web/app.ts web/library.ts web/details.ts web/viewers.ts web/admin.ts > "$B/static/app.ts"
+echo 'if(token)init()' >> "$B/static/app.ts"
+cd "$B/static"
+"$B/bin/bun" install --frozen-lockfile --ignore-scripts
+"$B/bin/bun" build app.ts --target browser --outdir="$B/public" --splitting

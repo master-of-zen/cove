@@ -33,7 +33,16 @@ def init():
  create trigger if not exists item_up after update of words,title on items begin delete from search where rowid=old.id; insert into search(rowid,title,words) values(new.id,new.title,new.words); end;
  create table if not exists journal(id integer primary key,ts int,op text,detail text);
  create table if not exists jobs(k text primary key,state text,note text,ts int);
- pragma user_version=1;
+ create index if not exists stamp on items(stamp desc,id);
+ create index if not exists original on items(member,stamp desc,id);
+ create index if not exists bykind on items(kind,stamp desc,id);
+ create index if not exists formats on items(ext,id);
+ create index if not exists packs on items(who,pack);
+ create virtual table if not exists pages using fts5(iid unindexed,page unindexed,body);
+ create table if not exists processed(iid integer primary key,status text);
+ create table if not exists vectors(iid integer primary key,v blob,label text,score real);
+ create table if not exists checks(iid integer primary key,other int,match int);
+ pragma user_version=2;
  """)
 def job(k,state,note):
  c.execute('insert or replace into jobs values(?,?,?,?)',(k,state,note,int(time.time())));c.commit()

@@ -49,3 +49,15 @@ Object.assign(act,{
   modal(o.title,'<div class="row">'+sourceLink(o)+(saved?btn('owned',saved+' downloaded',id,'gold'):'<small>No verified download</small>')+'</div>'+facts({Platform:o.channel,Price:o.price==null?'Unverified':o.price===0?'Free':o.currency+' '+o.price+' / '+o.period,Includes:o.info,Retention:o.keep,Method:o.method,Category:o.category,System:o.system,Language:o.language,Genre:o.genre,Version:o.version})+(admin?await decisionEditor(o):''))
  }
 })
+async function ranked(payload){
+ modal('Image index','<p>Searching the local index…</p>')
+ const r=await req('semantic',payload)
+ leave({page:'Library',ids:r.ids.join(','),label:payload.text||'Similar images'})
+}
+Object.assign(act,{
+ nearest:()=>ranked({id:active.id}),
+ semantic:()=>modal('Semantic search','<p>Search indexed images in English or Ukrainian. Results grow as the NAS processes your library.</p><input class=wide id=phrase placeholder="A ruined castle or старий замок" value="'+E(q.value)+'">'+btn('phrase','Search images')),
+ phrase:()=>ranked({text:$('#phrase').value}),
+ similar:()=>modal('Image search','<p>Choose a reference image up to 2.8 MB. Atlas processes it in memory on the NAS.</p><input id=ref type=file accept="image/png,image/jpeg,image/webp">'+btn('reference','Find similar')),
+ reference:()=>{const file=$('#ref').files[0];if(!file||file.size>2850000)throw Error('Select an image up to 2.8 MB');let r=new FileReader();r.onload=()=>ranked({image:String(r.result).split(',')[1]});r.readAsDataURL(file)}
+})

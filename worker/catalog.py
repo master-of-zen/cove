@@ -42,6 +42,9 @@ def init():
  create table if not exists processed(iid integer primary key,status text);
  create table if not exists vectors(iid integer primary key,v blob,label text,score real);
  create table if not exists checks(iid integer primary key,other int,match int);
+ create index if not exists feedback on items(id) where attr!='{}';
+ create index if not exists pairrev on checks(other);
+ create index if not exists priority on items((member>=0),(kind!='Maps'),(ext='webp'),id);
  pragma user_version=2;
  """)
 def job(k,state,note):
@@ -94,7 +97,7 @@ def rows(fid,members,info,stamp):
   if idx>=0 and (not allowed(n) or e not in img|video|audio|models|books|misc|archives or '__MACOSX/' in n):continue
   stem=Path(n).stem;title=stem.replace('_',' ').strip()
   kind=category(n,e,cat)
-  key=re.sub(r'^fa_assets(?:_webp)?/','',n.rsplit('.',1)[0].lower())
+  key=re.sub(r'^fa_(?:assets|tokens)(?:_webp)?/','',n.rsplit('.',1)[0].lower())
   # A grouping hint only. Originals and per-file labels always remain distinct.
   grp=hashlib.blake2s((who+'|'+key).encode(),digest_size=12).hexdigest()
   variant=hashlib.blake2s((who+'|'+re.sub(r'\b(day|night|gridless|gridded|no grid|dusk|snow|winter|summer|spring|autumn|red|blue|green|\d+ppi)\b','',words(key)).strip()).encode(),digest_size=12).hexdigest()

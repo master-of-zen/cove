@@ -13,6 +13,9 @@ def atomic(p,fun):
   if not tmp.stat().st_size:raise ValueError('No preview')
   tmp.replace(p)
  finally:tmp.unlink(missing_ok=True)
+import functools,contextlib
+@functools.lru_cache(maxsize=3)
+def zip_reader(p,h):return zipfile.ZipFile(p)
 def extract(r):
  p=readfile(r)
  j=r['member']
@@ -23,7 +26,7 @@ def extract(r):
  def copy(tmp):
   with tmp.open('wb') as dst:
    if p.suffix.lower()=='.zip':
-    with zipfile.ZipFile(p) as z:
+    with contextlib.nullcontext(zip_reader(p,r['hash'])) as z:
      m=z.infolist()[j]
      if m.filename!=r['name'] or m.file_size!=r['size']:raise ValueError('Member changed')
      with z.open(m) as src:shutil.copyfileobj(src,dst,256*1024)

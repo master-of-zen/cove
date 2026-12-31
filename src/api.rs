@@ -198,7 +198,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
         order = format!("instr(',{keys},',','||i.id||',')")
     }
     let group = match text(p, "mode") {
-        "equivalent" => " group by i.grp",
+        "equivalent" => " group by coalesce((select iid from checks where other=i.id and match=1 limit 1),i.id)",
         "variants" => " group by i.variant",
         _ => "",
     };
@@ -234,6 +234,14 @@ fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<
             let mut r=list(c,&format!("select i.*,f.path,f.hash,f.issue from items i join files f on i.fid=f.id where f.state='live' and i.id={id}"),&[])?.pop().unwrap_or(V::Null);
             if !r.is_null() {
                 r.as_object_mut().unwrap().remove("words");
+                r["prediction"] = list(
+                    c,
+                    &format!("select label,score from vectors where iid={id}"),
+                    &[],
+                )?
+                .pop()
+                .unwrap_or(V::Null);
+                r["learning"]=list(c,&format!("select attr from items where grp=(select grp from items where id={id}) and id!={id} and attr!='{{}}' limit 1"),&[])?.pop().unwrap_or(V::Null);
                 r["offers"] = json!(list(
                     c,
                     &format!(
@@ -459,8 +467,19 @@ async fn bundle(State(a): State<App>, Json(ids): Json<Vec<i64>>) -> Reply {
     let _ = fs::remove_file(path);
     out
 }
+async fn semantic(State(a): State<App>, Json(v): Json<V>) -> Reply {
+    let _p = a.work.acquire().await.map_err(err)?;
+    let data = worker(
+        "semantic",
+        &["ask".into()],
+        Some(v.to_string().into_bytes()),
+    )
+    .await?;
+    ok(serde_json::from_slice(&data).map_err(err)?)
+}
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/semantic", post(semantic))
         .route("/ticket/{id}", post(ticket))
         .route("/bundle", post(bundle))
         .route("/read/{name}", get(read))

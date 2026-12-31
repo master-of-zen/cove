@@ -1,5 +1,6 @@
 mod admin;
 mod api;
+mod open;
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
     password_hash::{SaltString, rand_core::OsRng},
@@ -71,6 +72,7 @@ struct Inner {
 struct App {
     inner: Arc<Mutex<Inner>>,
     work: Arc<tokio::sync::Semaphore>,
+    guests: Arc<tokio::sync::Semaphore>,
 }
 fn token(r: &Request) -> String {
     r.headers()
@@ -228,6 +230,7 @@ async fn main() -> anyhow::Result<()> {
     let a = App {
         inner: Default::default(),
         work: Arc::new(tokio::sync::Semaphore::new(4)),
+        guests: Arc::new(tokio::sync::Semaphore::new(3)),
     };
     let api = Router::new()
         .merge(api::routes())
@@ -242,7 +245,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/status", get(status))
         .route_layer(middleware::from_fn_with_state(a.clone(), auth))
         .route("/login", post(signin));
-    let router=Router::new().nest("/api",api).route("/download/{ticket}",get(api::download)).fallback_service(ServeDir::new(b.join("public")))
+    let router=Router::new().nest("/open",open::routes()).nest("/api",api).route("/download/{ticket}",get(api::download)).fallback_service(ServeDir::new(b.join(if env::var_os("COVE_STAGE_WEB").is_some(){"stage-web"}else{"public"})))
 .layer(DefaultBodyLimit::max(4*1024*1024))
 .layer(middleware::from_fn(|r:Request,next:Next|async move{let mut res=next.run(r).await;
 for (k,v) in [("cache-control","private, no-store"),("referrer-policy","no-referrer"),("x-content-type-options","nosniff"),("x-frame-options","DENY"),("content-security-policy","default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob:")]{res.headers_mut().insert(k,v.parse().unwrap());}res}))

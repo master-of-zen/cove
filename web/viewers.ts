@@ -15,7 +15,10 @@ async function downloadZip(ids) {
   );
 }
 Object.assign(act, {
-  download: async (id) => saveUrl((await req("ticket/" + id, {})).url),
+  download: async (id) =>
+    saveUrl(
+      token ? (await req("ticket/" + id, {})).url : "/open/asset/file/" + id,
+    ),
   bundle: async () => {
     if (rows.reduce((a, i) => a + i.size, 0) > 1073741824)
       throw Error(

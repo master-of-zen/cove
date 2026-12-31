@@ -726,3 +726,67 @@ main section > .tile {
 dialog button {
   touch-action: manipulation;
 }
+#access {
+  color: var(--teal);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#guest {
+  display: block;
+  margin-top: 8px;
+}
+#logout {
+  color: var(--cream);
+  white-space: nowrap;
+  font-size: 16px;
+}
+.welcome {
+  display: flex;
+  align-items: baseline;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+  margin: 0 0 24px;
+}
+.welcome span {
+  color: var(--gold);
+  font-size: 19px;
+}
+.welcome .link {
+  margin-left: auto;
+}
+.grant {
+  border-left: 2px solid var(--gold);
+  margin: 14px 0;
+  padding-left: 14px;
+}
+.grant small {
+  display: block;
+  margin-top: 4px;
+  white-space: normal;
+}
+.grant details {
+  font-size: 15px;
+  margin-top: 6px;
+}
+@media (max-width: 780px) {
+  #access {
+    display: none;
+  }
+  .welcome {
+    gap: 5px;
+  }
+  .welcome .link {
+    margin: 0;
+  }
+  #logout {
+    margin-left: auto;
+  }
+  #login {
+    margin-top: 7vh;
+  }
+  .welcome small {
+    white-space: normal;
+  }
+}

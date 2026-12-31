@@ -416,7 +416,7 @@ def make(r, kind, page=1):
     return out
 
 
-def bundle(ids):
+def bundle(ids, public=False):
     if len(ids) > 120 or not ids:
         raise ValueError()
     rows = [item(i) for i in ids]
@@ -429,6 +429,26 @@ def bundle(ids):
 
     def build(tmp):
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+            if public:
+                credits = [
+                    "Cove Atlas · Originals unchanged. Retain the creators’ credits and notices. See each licence for reuse conditions."
+                ]
+                for r in rows:
+                    a = json.loads(r["attr"])
+                    credits.append(
+                        "\n".join(
+                            [
+                                str(r["id"]) + "-" + Path(r["name"]).name,
+                                r["pack"],
+                                a["credit"],
+                                a["source"],
+                                a["licence"],
+                                a["terms"],
+                                a.get("notice", ""),
+                            ]
+                        )
+                    )
+                z.writestr("CREDITS.txt", "\n\n".join(credits))
             for r in rows:
                 z.write(extract(r), str(r["id"]) + "-" + Path(r["name"]).name)
 
@@ -436,8 +456,15 @@ def bundle(ids):
     return out
 
 
-if __name__ == "__main__" and sys.argv[1] == "bundle":
-    print(json.dumps(dict(path=str(bundle(json.load(sys.stdin))), name="Cove.zip")))
+if __name__ == "__main__" and sys.argv[1] in ("bundle", "public-bundle"):
+    print(
+        json.dumps(
+            dict(
+                path=str(bundle(json.load(sys.stdin), sys.argv[1] == "public-bundle")),
+                name="Cove.zip",
+            )
+        )
+    )
     sys.exit()
 if __name__ == "__main__":
     kind, i, n = sys.argv[1:]

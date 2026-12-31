@@ -29,6 +29,7 @@ const pw = require(
           console.log("HTTP", r.status(), r.headers()["content-length"]);
       });
       await p.goto(host);
+      await p.click("#logout");
       await p.selectOption("[name=role]", role);
       await p.fill(
         "input[name=password]",
@@ -77,7 +78,7 @@ const pw = require(
         await p.click("[data-a=close]");
       }
       await p.click("#logout");
-      await p.waitForSelector("#login:not([hidden])");
+      await p.waitForSelector("#app:not([hidden])");
       assert.deepEqual(errors, []);
       await p.close();
     }

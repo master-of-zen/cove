@@ -16,6 +16,10 @@ The native NAS project path is `/home/me/NAS/Cove/cove`. The PC sees it through 
 | ../.atlas/staging, ../.atlas/trash | Interrupted downloads and reversible deletions |
 | ../.atlas/cache, ../.atlas/logs | Regenerable results and service output |
 
+### Public access update
+
+The default experience is a passwordless, licence-reviewed public catalogue. [Review process and evidence](licenses/README.md) describe the 49 approved originals, 152 approved members, withdrawal steps and exact-byte tests. The former Viewer account is labelled Privileged viewer. Its password and admin credentials are unchanged. Neither account is necessary for public access. Sign-in is required for all private API requests. The public endpoint /open/read/catalog should return 200. The original /api/status probe should still return 401. Use the repository root as the working directory so licenses/reviewed.json is available. Retain that file with your code backups. During disaster recovery rebuild the public edition from verified originals and current grants before enabling the gateway.
+
 The web and model listeners bind to loopback on ports 1337 and 19378. The public address is https://37.27.250.150:1337/. Caddy on the VPS terminates TLS. A dedicated key and restricted cove-relay account allow remote forwarding only on 127.0.0.1:14337. The NAS initiates the SSH connection. This avoids a kernel change or NAS reboot. No root login is required by the relay. The VPS identity was pinned using the authenticated administrative connection. The SSH client reports that the VPS lacks a post-quantum key exchange. Plan an OS and SSH maintenance window separately. No upgrade of the host or VTT was performed.
 
 The certificate uses the [Let's Encrypt short-lived IP profile](https://letsencrypt.org/2026/03/11/shorter-certs-certbot/) with Certbot 5.12.1 standalone HTTP validation. Reserve TCP 80 for challenges. Caddy 2.11.9 serves only 1337. Do not configure host-wide HSTS or forward cookies. The cove-renew timer runs every six hours and restarts the gateway after issuance. A failure or less than 36 hours remaining generates a VPS system log alert. No notification recipient is configured.
@@ -70,9 +74,9 @@ The queue, archive-member index, derived images and text are independent. Search
 | Acquisition | afeca7a |
 | Administration | 36bae13 |
 | HTTPS and relay | a2def8b |
-| Final tuning and checks | Current release-checks commit, see git log -1 |
+| Final tuning and checks | f08a7ff |
 
-The optimized executable SHA-256 is `e7d35d8f56fdf34f69d880827c252bc422de5ddd8815ab407330661211b05be8`.
+The optimized public-library executable SHA-256 is `3b55fce54b3469b19b83c96b4b30da7a9dd96b38a67dea77eeb2f3360011688c`. The figures below refer to the original private release.
 
 - Verified 504 distinct original hashes and paths, 511 linked records, 306,065 archive members, 306,569 total entries and a full match between item and FTS IDs. The import added 25 new PDF files and one duplicate reference across three new publisher listings. All 504 files link to Discover. Both named creators are in the catalogue.
 - On the Ryzen 5600G NAS with background workers active, two authenticated sessions issued 30 timed queries while reading a 32 MiB range from a 3.92 GB archive. The initial tuned build measured local p95 271 ms, public p95 924 ms. Three warm map thumbnails took 45 ms locally and 336 ms remotely. Tests use a bounded range, not a full large-file transfer. Full grouping queries can take seconds. Final optimized public browser runs reached the first viewer tile in 1.48 s and admin tile in 1.33 s including sign-in. Timing is workload dependent.

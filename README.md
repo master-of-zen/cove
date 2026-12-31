@@ -1,14 +1,20 @@
 # Cove Atlas
 
-Atlas serves a private tabletop library from the NAS. Rust handles authentication, search, administrative routes, file delivery and HTTP ranges. Python workers handle filesystem transactions, extraction, OCR, image analysis and downloads. The browser uses TypeScript and the Spirit theme. Assets and catalogue records stay under Cove, outside this repository.
+Atlas serves a public collection and a private tabletop library from the NAS. Rust handles authentication, search, administrative routes, file delivery and HTTP ranges. Python workers handle filesystem transactions, extraction, OCR, image analysis and downloads. The browser uses TypeScript and the Spirit theme. Assets and catalogue records stay under Cove, outside this repository.
 
 ## Open the library
 
 - [Local Atlas](http://127.0.0.1:1337/) uses a loopback-only SSH forward to the NAS. The PC starts no application server. Run `deploy/local` on the PC after reboot or logout to restore the transient forward. This avoids installing a service or key on the PC. Check that cove-local.service owns the forward before entering credentials.
-- [Remote Atlas](https://37.27.250.150:1337/) works independently of the PC. Use HTTPS and a valid certificate. The login defaults to Viewer.
-- The two initial passwords are in separate files under `../.atlas/private`, readable by the NAS owner. Keep admin.txt private. Share only the viewer password and public URL with trusted players. Every viewer can browse and download all indexed library material. Licence notes are informational. Check publisher permissions before sharing.
+- [Remote Atlas](https://37.27.250.150:1337/) works independently of the PC. Use HTTPS and a valid certificate. Public visitors enter immediately. **Sign in** opens the Privileged viewer and Administrator options. Sign out returns to the public collection.
+- The two initial passwords are in separate files under `../.atlas/private`, readable by the NAS owner. Keep admin.txt private. Share the public URL alone for the public collection. The existing viewer password opens all private material in read-only mode, including downloads. Give that password only to trusted people entitled to those files. A password does not grant redistribution rights.
 - **Manage Atlas → Access** changes a password and revokes that role's sessions. Rotation removes its initial text file. Store the new password securely. Sessions expire after 12 hours and on server restart. The site uses tab-scoped bearer tokens. Avoid sharing an unlocked browser session.
 - The admin has synchronized preferences. Viewer favourites, history, bookmarks, filters and sidebar order are local to each browser profile and origin. People sharing a browser profile share its viewer preferences.
+
+## Public library
+
+Public browsing, search, previews, individual downloads and collections use a separate, reviewed catalogue. The licence selector narrows this collection. Open an item for the original source, credits and licence. Keep attribution and notices. Public bundles include CREDITS.txt.
+
+The public collection is for private games. Some licences limit commercial use, derivatives or how adaptations can be shared. See the [review ledger and publication process](licenses/README.md). Free prices, admin notes and new downloads never grant public visibility. The full private catalogue, AI image search, private metadata and administrative tools require sign-in. Public and privileged viewer preferences are stored separately.
 
 ## Browse and select
 

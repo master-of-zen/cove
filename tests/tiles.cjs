@@ -17,6 +17,7 @@ const pw = require(
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(50000);
     await page.goto("http://127.0.0.1:1337/#item/107");
+    await page.click("#logout");
     await page.fill(
       "input[name=password]",
       fs.readFileSync(process.env.B + "/private/viewer.txt", "utf8").trim(),

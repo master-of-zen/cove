@@ -26,6 +26,7 @@ const pw = require(
       .replace("/home/me/NAS/Cove/.atlas", process.env.B);
     page.setDefaultTimeout(9000);
     await page.goto("http://127.0.0.1:19447");
+    if (await page.locator("#app").isVisible()) await page.click("#logout");
     await page.fill(
       "input[name=password]",
       fs.readFileSync(dir + "/private/viewer.txt", "utf8").trim(),

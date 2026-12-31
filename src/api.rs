@@ -47,6 +47,10 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     let offset = num(p, "offset").min(10000000);
     if text(p, "scope") == "discover" {
         let mut sql = String::from("1");
+        if !text(p, "licence").is_empty() {
+            sql.push_str(" and json_extract(info,'$.keep')=?");
+            args.push(text(p, "licence").to_owned());
+        }
         for w in q.split_whitespace().take(10) {
             sql.push_str(" and lower(info) like ?");
             args.push(format!("%{}%", w.to_lowercase()))
@@ -101,6 +105,10 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
             .map(|t| format!("\"{t}\"*"))
             .collect::<Vec<_>>()
     };
+    if !text(p, "licence").is_empty() {
+        cond.push("json_extract(i.attr,'$.licence')=?".into());
+        args.push(text(p, "licence").to_owned());
+    }
     let taxonomy = setting(c, "taxonomy")?;
     let mut clause: Vec<String> = vec![];
     for w in q.split_whitespace().take(16) {
@@ -252,7 +260,7 @@ fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
     )?;
     Ok(json!({"items":rows,"total":total}))
 }
-fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
+pub(super) fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
     match name {
         "find" => search(c, p),
         "catalog" => Ok(
@@ -344,9 +352,18 @@ async fn read(
     ok(v)
 }
 pub async fn worker(name: &str, args: &[String], input: Option<Vec<u8>>) -> Result<Vec<u8>, ErrR> {
+    worker_at(name, args, input, base()).await
+}
+pub(super) async fn worker_at(
+    name: &str,
+    args: &[String],
+    input: Option<Vec<u8>>,
+    root: PathBuf,
+) -> Result<Vec<u8>, ErrR> {
     use tokio::io::AsyncWriteExt;
     let mut cmd = tokio::process::Command::new(base().join("venv/bin/python"));
-    cmd.arg("-B")
+    cmd.env("B", root)
+        .arg("-B")
         .arg(format!("worker/{name}.py"))
         .args(args)
         .kill_on_drop(true)

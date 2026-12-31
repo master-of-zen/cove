@@ -23,6 +23,30 @@ const sourceLink = (o) =>
 let clickTimer,
   serial = 0,
   cleanup = () => {};
+function rights(a) {
+  if (!a?.terms) return "";
+  return (
+    '<section class="grant"><div><a href="' +
+    E(a.terms) +
+    '" target="_blank" rel="noreferrer">' +
+    E(a.licence || a.keep) +
+    ' ↗</a> · <a target="_blank" rel="noreferrer" href="' +
+    E(a.source || a.url) +
+    '">Source ↗</a></div><small>' +
+    E(a.credit) +
+    "</small><small>Original unchanged · " +
+    E((a.licence || a.keep).includes("NC") ? "Noncommercial use · " : "") +
+    E((a.licence || a.keep).includes("ND") ? "No sharing adaptations · " : "") +
+    E((a.licence || a.keep).includes("SA") ? "Share alike · " : "") +
+    "Credit required</small>" +
+    (a.notice
+      ? "<details><summary>Attribution notice</summary>" +
+        E(a.notice) +
+        "</details>"
+      : "") +
+    "</section>"
+  );
+}
 function metadata(i) {
   return (
     facts({
@@ -43,7 +67,7 @@ function metadata(i) {
     btn("packZip", "Collection ZIP") +
     btn("variants", "Variants") +
     btn("formats", "Other formats") +
-    btn("nearest", "Similar images") +
+    (token ? btn("nearest", "Similar images") : "") +
     (i.member >= 0 ? btn("contents", "Inside archive") : "") +
     "</div>" +
     (i.issue ? "<p>" + E(i.issue) + "</p>" : "") +
@@ -90,6 +114,7 @@ async function details(id) {
     tile(i) +
     btn("expand", "Open full screen", id) +
     "</section><section>" +
+    rights(i.attr) +
     actions(i) +
     metadata(i) +
     "</section></div>"
@@ -126,6 +151,7 @@ async function openItem(id, full = false) {
     "<h2>" +
       E(i.title) +
       "</h2><div id=stage>Preparing preview…</div>" +
+      rights(i.attr) +
       actions(i) +
       "<footer>" +
       metadata(i) +
@@ -234,6 +260,7 @@ Object.assign(act, {
           ? btn("owned", saved + " downloaded", id, "gold")
           : "<small>No verified download</small>") +
         "</div>" +
+        rights(o) +
         facts({
           Platform: o.channel,
           Price:

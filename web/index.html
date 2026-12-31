@@ -10,13 +10,13 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <form id="login">
+    <form id="login" hidden>
       <img src="spirit-sunrise.svg" alt="" />
       <h1>Cove Atlas</h1>
-      <p>Your private tabletop library</p>
+      <p>Sign in for the full library.</p>
       <label
         >Sign in as<select name="role">
-          <option value="viewer">Viewer</option>
+          <option value="viewer">Privileged viewer</option>
           <option value="admin">Administrator</option>
         </select></label
       ><label
@@ -26,6 +26,8 @@
           autocomplete="current-password"
           required /></label
       ><button class="gold">Enter library →</button
+      ><button type="button" id="guest" class="link">
+        Return to public library</button
       ><output role="alert"></output>
     </form>
     <div id="app" hidden>
@@ -43,7 +45,7 @@
             autocomplete="off"
           /><kbd>/</kbd>
         </form>
-        <button id="logout">Sign out</button>
+        <span id="access"></span><button id="logout">Sign in</button>
       </header>
       <div id="layout">
         <nav aria-label="Navigation"></nav>

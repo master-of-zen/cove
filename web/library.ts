@@ -94,7 +94,7 @@ function exit() {
   location.reload();
 }
 async function req(path: string, data?: any, raw = false) {
-  const headers: any = { Authorization: "Bearer " + token };
+  const headers: any = token ? { Authorization: "Bearer " + token } : {};
   let body = data;
   if (
     data !== undefined &&
@@ -104,16 +104,23 @@ async function req(path: string, data?: any, raw = false) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(data);
   }
-  const r = await fetch("/api/" + path, {
-    headers,
-    method: data === undefined ? "GET" : "POST",
-    body,
-    cache: "no-store",
-  });
-  if (r.status === 401 && path !== "login") {
+  const r = await fetch(
+    (token || path === "login" ? "/api/" : "/open/") + path,
+    {
+      headers,
+      method: data === undefined ? "GET" : "POST",
+      body,
+      cache: "no-store",
+    },
+  );
+  if (r.status === 401 && token && path !== "login") {
     exit();
     throw Error("Sign in again");
   }
+  if (!token && path.startsWith("read/item") && r.status === 404)
+    throw Error(
+      "This item is unavailable in the public library. Sign in for the full library.",
+    );
   if (!r.ok) throw Error((await r.text()).slice(0, 150) || "Not available");
   return raw ? r : r.json();
 }
@@ -129,7 +136,10 @@ const read = (name, params = {}) =>
 const save = () =>
   admin
     ? req("admin/save", { key: "preferences", value: prefs })
-    : localStorage.setItem("atlas-viewer", JSON.stringify(prefs));
+    : localStorage.setItem(
+        token ? "atlas-viewer" : "atlas-public",
+        JSON.stringify(prefs),
+      );
 const blob = async (path) =>
   URL.createObjectURL(await (await req(path, undefined, true)).blob());
 const lazy = new IntersectionObserver(
@@ -176,7 +186,9 @@ function replace(el, s) {
 }
 function pic(i) {
   const src = i.info
-    ? i.info.picture?.replace("previews/", "picture/")
+    ? i.info.cover
+      ? "asset/thumb/" + i.info.cover
+      : i.info.picture?.replace("previews/", "picture/")
     : "asset/thumb/" + i.id;
   return (
     '<span class="pic"><b>' +
@@ -187,7 +199,7 @@ function pic(i) {
   );
 }
 window.onhashchange = () => {
-  if (token && /^#item\/\d+$/.test(location.hash))
+  if (/^#item\/\d+$/.test(location.hash))
     go({ page: "Details", id: location.hash.slice(6) });
 };
 let offers = new Map();
@@ -219,6 +231,7 @@ function tile(i, line = false) {
         : i.who +
             " · " +
             i.ext.toUpperCase() +
+            (!token ? " · " + i.attr.licence : "") +
             (i.copies > 1 ? " · " + i.copies + " variants" : ""),
     ) +
     "</small></span></button>"
@@ -252,7 +265,7 @@ function names() {
     ...new Set([
       ...prefs.order,
       ...sections,
-      ...kindNames,
+      ...(token ? kindNames : []),
       ...meta.kinds.map((k) => k.kind),
       ...(meta.taxonomy?.types || []),
     ]),
@@ -333,7 +346,7 @@ const filters = () =>
     "system",
     "language",
     "genre",
-    "tags",
+    ...(token ? ["tags"] : []),
     "minMB",
     "maxMB",
     ...(meta.taxonomy?.fields || []),
@@ -367,23 +380,43 @@ function browseBar() {
   const disc = state.page === "Discover";
   return (
     '<div class="row">' +
-    (disc
+    (!token
       ? select(
-          "cost",
+          "licence",
           {
-            "": "Any price",
-            free: "Free",
-            paid: "Paid",
-            unknown: "Unverified",
+            "": "All licences",
+            "CC BY 4.0": "CC BY 4.0",
+            "CC BY-NC 4.0": "CC BY-NC 4.0",
+            "CC BY-NC-ND 4.0": "CC BY-NC-ND 4.0",
+            "CC BY-NC 3.0": "CC BY-NC 3.0",
+            "CC BY-SA 3.0": "CC BY-SA 3.0",
           },
-          state.cost,
-        ) +
-        select(
-          "owned",
-          { "": "Any availability", saved: "Saved files", missing: "Missing" },
-          state.owned,
-        ) +
-        btn("filter", "Filters")
+          state.licence,
+        )
+      : "") +
+    (disc
+      ? !token
+        ? btn("filter", "Filters")
+        : select(
+            "cost",
+            {
+              "": "Any price",
+              free: "Free",
+              paid: "Paid",
+              unknown: "Unverified",
+            },
+            state.cost,
+          ) +
+          select(
+            "owned",
+            {
+              "": "Any availability",
+              saved: "Saved files",
+              missing: "Missing",
+            },
+            state.owned,
+          ) +
+          btn("filter", "Filters")
       : select(
           "view",
           {
@@ -419,8 +452,9 @@ function browseBar() {
         btn("filter", "Filters")) +
     btn("pin", "Pin") +
     btn("save", "Save search") +
-    btn("similar", "Image search") +
-    btn("semantic", "Semantic search") +
+    (token
+      ? btn("similar", "Image search") + btn("semantic", "Semantic search")
+      : btn("rights", "Licence guide")) +
     "</div>" +
     (scopeOpen
       ? '<div class="panel">' +
@@ -432,8 +466,7 @@ function browseBar() {
               "system",
               "language",
               "genre",
-              "channel",
-              "maxPrice",
+              ...(token ? ["channel", "maxPrice"] : []),
             ]
               .map(
                 (k) =>
@@ -458,19 +491,24 @@ function browseBar() {
 const to = (name, text = name) => btn("go", text, name);
 async function home() {
   const [newest, suggest, opened] = await Promise.all([
-    read("find", { originals: 1, limit: 3 }),
+    read(
+      "find",
+      token ? { originals: 1, limit: 3 } : { kind: "Adventures", limit: 3 },
+    ),
     read("find", {
       scope: "discover",
-      owned: "missing",
+      owned: token ? "missing" : "saved",
       cost: "free",
-      q: prefs.interest || "fantasy",
+      q: prefs.interest || (token ? "fantasy" : "D&D"),
       limit: 3,
     }),
     read(
       "find",
       prefs.recent.length
         ? { ids: prefs.recent.slice(0, 3).join(",") }
-        : { kind: "Maps", originals: 1, limit: 3, sort: "name" },
+        : token
+          ? { kind: "Maps", originals: 1, limit: 3, sort: "name" }
+          : { kind: "Maps", limit: 3, ids: "301487,301098,301495" },
     ),
   ]);
   const col = (name, list, page) =>
@@ -479,13 +517,22 @@ async function home() {
     list.map((i) => tile(i, true)).join("") +
     "</section>";
   return (
+    (!token
+      ? '<div class="welcome"><span>Free downloads for private games</span><small>Each file has a sharing licence. Keep the credits and check the terms before sharing.</small>' +
+        btn("rights", "Licence guide") +
+        "</div>"
+      : "") +
     heading(
       prefs.recent.length ? "Recently opened" : "Explore maps",
       to("Library", "All library items ›"),
     ) +
     grid(opened.items, "recent") +
     '<div class="columns">' +
-    col("New in the library", newest.items, "Library") +
+    col(
+      token ? "New in the library" : "Adventures",
+      newest.items,
+      token ? "Library" : "Adventures",
+    ) +
     col("From Discover", suggest.items, "Discover") +
     "</div>" +
     (prefs.stars.length
@@ -703,6 +750,18 @@ function modal(name, html) {
   if (!dialog.open) dialog.showModal();
 }
 const act: any = {
+  rights: () =>
+    modal(
+      "Using public downloads",
+      "<p>These downloads are free for private games. The licence on each work controls any further use.</p><br>" +
+        facts({
+          BY: "Credit the creator, keep the notices, link the licence and indicate changes.",
+          NC: "Use and share only for noncommercial purposes.",
+          ND: "Share the original unchanged. Do not distribute adaptations.",
+          SA: "Share adaptations under the same or a compatible licence.",
+        }) +
+        "<p>Originals are unmodified. Atlas generates previews for display. Open an item to see its source, credits and full licence.</p>",
+    ),
   pref: () => {
     prefs.interest = $("#interest").value.trim();
     prefs.mode = $("#prefMode").value;
@@ -847,11 +906,20 @@ function bookmark(k) {
 async function init() {
   meta = await read("catalog");
   admin = meta.admin;
+  $("#access").textContent = admin
+    ? "Administrator"
+    : token
+      ? "Privileged viewer"
+      : "Public library";
+  $("#logout").textContent = token ? "Sign out" : "Sign in";
   prefs = {
     ...structuredClone(defaults),
     ...(admin
       ? meta.preferences
-      : JSON.parse(localStorage.getItem("atlas-viewer") || "null")),
+      : JSON.parse(
+          localStorage.getItem(token ? "atlas-viewer" : "atlas-public") ||
+            "null",
+        )),
   };
   if ($("#app").hidden && /^#item\/\d+$/.test(location.hash))
     state = { page: "Details", id: location.hash.slice(6) };
@@ -867,12 +935,24 @@ $("#login").onsubmit = async (e) => {
     token = r.token;
     sessionStorage.setItem("cove", token);
     f.reset();
-    await init();
+    location.reload();
   } catch (e) {
     $("output", f).textContent = e.message;
   }
 };
+$("#guest").onclick = () => {
+  $("#login").reset();
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  $("#logout").focus();
+};
 $("#logout").onclick = async () => {
+  if (!token) {
+    $("#app").hidden = true;
+    $("#login").hidden = false;
+    $("#login input").focus();
+    return;
+  }
   try {
     await req("logout", {});
   } finally {

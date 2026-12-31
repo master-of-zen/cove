@@ -1,11 +1,12 @@
 #!/bin/bash
 set -euo pipefail
-mkdir -p "$B/static" "$B/public"
+dest="$B/${COVE_WEB_DIR:-public}"
+mkdir -p "$B/static" "$dest"
 cp web/{package.json,bun.lock} "$B/static/"
-cp web/{style.css,index.html,spirit-sunrise.svg} "$B/public/"
-cp "$B/data/font.ttf" "$B/public/"
+cp web/{style.css,index.html,spirit-sunrise.svg} "$dest/"
+cp "$B/data/font.ttf" "$dest/"
 cat web/app.ts web/library.ts web/details.ts web/viewers.ts web/admin.ts > "$B/static/app.ts"
-echo 'if(token)init()' >> "$B/static/app.ts"
+echo 'init().catch(e=>{$("#login").hidden=false;fail(e)})' >> "$B/static/app.ts"
 cd "$B/static"
 "$B/bin/bun" install --frozen-lockfile --ignore-scripts
-"$B/bin/bun" build app.ts --target browser --outdir="$B/public" --splitting
+"$B/bin/bun" build app.ts --target browser --outdir="$dest" --splitting

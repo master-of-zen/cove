@@ -122,6 +122,7 @@ def inventory():
  if not c.execute("select 1 from offers limit 1").fetchone() or setting('catalog_stamp')!=(WF/'source/catalogue.json').stat().st_mtime_ns:
   c.executemany('insert or replace into offers values(?,?,?)',[(i,v['creator'],json.dumps(v,ensure_ascii=False)) for i,v in meta.items()])
   c.execute("insert or replace into settings values('catalog_stamp',?)",(str((WF/'source/catalogue.json').stat().st_mtime_ns),))
+ for r in c.execute("select id,info from offers where id in ('coc-investigators','coc-adventures','dnd-sheets')"):meta[r[0]]=json.loads(r[1])
  logs=collections.defaultdict(list)
  for line in (AC/'records.jsonl').read_text().splitlines():
   try:r=json.loads(line)
@@ -189,6 +190,11 @@ def scan(limit=None):
   if n%25==0 or ext(s) in archives:job('index','running',f'{n} updated • {p.name}')
  for missing in pending.values():
   for f in missing:c.execute("update files set state='missing' where id=?",(f['id'],))
+ # New source aliases for a known digest may arrive without a changed file.
+ for h,refs in logs.items():
+  fid=c.execute("select id from files where hash=? and state='live' limit 1",[h]).fetchone()
+  if fid:
+   for ref in refs:c.execute('insert or ignore into sources values(?,?,?,?)',(ref['id'],ref['id'].split(':')[0],fid[0],json.dumps(ref,ensure_ascii=False)))
  c.commit()
  job('index','ready',f'{len(present)} files • {n} updated • {errors} archive issues')
 if __name__=='__main__':scan(int(sys.argv[1]) if len(sys.argv)>1 else None)

@@ -3,7 +3,15 @@ set -euo pipefail
 dest="$B/${COVE_WEB_DIR:-public}"
 mkdir -p "$B/static" "$dest"
 cp web/{package.json,bun.lock} "$B/static/"
-cp web/{style.css,index.html,spirit-sunrise.svg} "$dest/"
+cp web/{style.css,spirit-sunrise.svg} "$dest/"
+python3 - "$dest/index.html" <<'PY'
+import html, sys, tomllib
+from pathlib import Path
+
+version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+template = Path("web/index.html").read_text()
+Path(sys.argv[1]).write_text(template.replace("@COVE_VERSION@", html.escape(version)))
+PY
 cp "$B/data/font.ttf" "$dest/"
 cat web/app.ts web/library.ts web/details.ts web/viewers.ts web/admin.ts > "$B/static/app.ts"
 echo 'init().catch(e=>{$("#login").hidden=false;fail(e)})' >> "$B/static/app.ts"

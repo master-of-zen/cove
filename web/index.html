@@ -12,7 +12,7 @@
   <body>
     <form id="login" hidden>
       <img src="spirit-sunrise.svg" alt="" />
-      <h1>Cove Atlas</h1>
+      <h1>Cove Atlas <small class="version">v@COVE_VERSION@</small></h1>
       <p>Sign in for the full library.</p>
       <label
         >Sign in as<select name="role">
@@ -34,7 +34,8 @@
       <header>
         <button id="menu" aria-label="Toggle sidebar">☰</button
         ><button class="brand" data-a="go" data-v="Home">
-          <img src="/spirit-sunrise.svg" alt="" />Cove Atlas
+          <img src="/spirit-sunrise.svg" alt="" /><span>Cove Atlas<small
+            class="version">v@COVE_VERSION@</small></span>
         </button>
         <form id="search">
           <label for="q" aria-label="Search">⌕</label

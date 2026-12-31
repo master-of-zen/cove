@@ -185,6 +185,15 @@ header {
   white-space: nowrap;
   font-weight: 600;
 }
+.version {
+  font: 400 12px/1.2 system-ui, sans-serif;
+  color: var(--muted);
+  letter-spacing: .04em;
+}
+.brand .version {
+  display: block;
+  text-align: left;
+}
 .brand img {
   width: 38px;
 }

@@ -84,7 +84,16 @@ def extract(r):
     return out
 
 
-def isolated(p, args, timeout=32, outdir=None):
+# These three reviewed Lofty Airport JPEGs are 18,000 by 29,400 pixels.
+# Restrict the larger decoder budget to the exact print originals.
+LARGE_PRINTS = {
+    "4e3c93ac4714ded8caa1fc906cb3bdc7aefbd1305ce03f164252de450156efa9",
+    "2e9db3e492be3c77cd04a802ee4115ad80a7a39808656aa0a730795d1ce2ce3e",
+    "3bfe3a40fb09c44791dddf3766e53b7d409c803cdd3afebca5f6487f02a9fc21",
+}
+
+
+def isolated(p, args, timeout=32, outdir=None, *, large_print=False):
     # Private network and mount namespaces. Only one input file is visible.
     cmd = [
         "bwrap",
@@ -131,8 +140,8 @@ def isolated(p, args, timeout=32, outdir=None):
         "/tess",
         "--",
         "prlimit",
-        "--as=1800000000",
-        "--cpu=30",
+        "--as=4800000000" if large_print else "--as=1800000000",
+        "--cpu=110" if large_print else "--cpu=30",
         "--",
         *args,
     ]
@@ -147,7 +156,7 @@ def isolated(p, args, timeout=32, outdir=None):
     ).stdout
 
 
-def photo(r, p):
+def photo(r, p, target=None):
     from PIL import Image, ImageOps
 
     Image.MAX_IMAGE_PIXELS = 125000000
@@ -199,7 +208,11 @@ def photo(r, p):
                 )
             )
         )
-    return ImageOps.exif_transpose(Image.open(p))
+    image = Image.open(p)
+    if target and image.format == "JPEG":
+        # Request decoder downsampling before allocating a full print raster.
+        image.draft("RGB", (target, target))
+    return ImageOps.exif_transpose(image)
 
 
 def tiles(r, p, page):
@@ -212,9 +225,10 @@ def tiles(r, p, page):
             if not target.exists():
                 header = isolated(p, ["vipsheader", "/input"]).decode()
                 w, h = map(int, re.search(r": (\d+)x(\d+)", header).groups())
+                large = r["hash"] in LARGE_PRINTS and (w, h) == (18000, 29400)
                 if (
                     max(w, h) > 64000
-                    or w * h > 200000000
+                    or (w * h > 200000000 and not large)
                     or shutil.disk_usage(B).free < 8 * 1024**3
                 ):
                     raise ValueError()
@@ -236,8 +250,9 @@ def tiles(r, p, page):
                             "--suffix",
                             ".webp[Q=91]",
                         ],
-                        65,
+                        135 if large else 65,
                         tmp,
+                        large_print=large,
                     )
                     (Path(tmp) / "size.json").write_text(json.dumps([w, h]))
                     Path(tmp).rename(target)
@@ -383,6 +398,28 @@ def make(r, kind, page=1):
             )
             return
         n = 480 if kind == "thumb" else 2800
+        if r["hash"] in LARGE_PRINTS:
+            # libvips can shrink JPEGs during decoding. Serialize with tile jobs.
+            with (B / "run/tiles.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+                    isolated(
+                        p,
+                        [
+                            "vips",
+                            "thumbnail",
+                            "/input",
+                            "/output/map.webp[Q=86]",
+                            str(n),
+                            f"--height={n}",
+                            "--size=down",
+                            "--vips-concurrency=2",
+                        ],
+                        outdir=directory,
+                        large_print=True,
+                    )
+                    shutil.copyfile(Path(directory) / "map.webp", tmp)
+            return
         if e == "pdf":
             a = str(max(1, page))
             raster = isolated(
@@ -429,7 +466,7 @@ def make(r, kind, page=1):
                     y += 36
                 y += 12
         elif e in img | video | {"svg", "dd2vtt", "uvtt"}:
-            im = photo(r, p)
+            im = photo(r, p, n)
         elif e in archives:
             first = c.execute(
                 "select id from items where fid=? and member>=0 and ext in ('jpg','webp','png','pdf') and size<160000000 order by size>=20000000,member limit 1",

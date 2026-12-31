@@ -130,9 +130,24 @@ for card in cards:
     counts.append(len(labels))
 assert sorted(counts) == [10, 16, 28, 32, 40, 60]
 
+masters = [i for i in items if i["who"] == "2-Minute Tabletop"]
+assert len(masters) == 606
+assert len({i["pack"] for i in masters}) == 154
+assert sum(i["ext"] == "pdf" for i in masters) == 144
+assert (
+    public(
+        "find?creator=2-Minute+Tabletop&kind=Maps&maps=1&maptype=battle&mode=mapsets&limit=1"
+    )["total"]
+    == 154
+)
 for i in items:
     if i["who"] == "2-Minute Tabletop":
-        assert i["kind"] == "Maps" and "Web " in i["name"]
+        assert i["kind"] == "Maps" and " · Web " not in i["name"]
+        g = by_offer[i["offer"]]
+        if "archiveMember" in g:
+            assert g["archiveMember"] and len(g["archiveSha256"]) == 64
+        if i["ext"] != "pdf":
+            assert g["width"] * g["height"] > 800 * 555
         assert "https://2minutetabletop.com/" in i["attr"]["credit"]
         assert i["attr"]["licence"] == "CC BY-NC 4.0"
         assert by_id[i["offer"]]["downloadUrl"].startswith(
@@ -205,6 +220,17 @@ with zipfile.ZipFile(io.BytesIO(r.content)) as z:
     credit = z.read("CREDITS.txt").decode()
     assert "CC BY-NC-ND" in credit and "CC BY-NC 4.0" in credit
     assert len(z.namelist()) == 3
+pool = [i for i in masters if i["pack"] == "Dungeon Pool"]
+assert len(pool) == 2 and {i["ext"] for i in pool} == {"png", "pdf"}
+r = s.post(base + "/open/bundle", json=[i["id"] for i in pool], timeout=60)
+r.raise_for_status()
+with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+    credit = z.read("CREDITS.txt").decode()
+    assert len(z.namelist()) == 3
+    assert credit.count("Ross McConnell") == credit.count("CC BY-NC 4.0") == 2
+    for i in pool:
+        data = z.read(f"{i['id']}-{i['name']}")
+        assert hashlib.sha256(data).hexdigest() == by_offer[i["offer"]]["sha256"]
 r = get("/open/asset/file/225", headers={"Range": "bytes=0-7"})
 assert (
     r.status_code == 206

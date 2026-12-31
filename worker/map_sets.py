@@ -121,6 +121,13 @@ def describe(r):
     creator = r["who"] or ""
     stem = path.stem
     folders = path.parts[:-1] if r["member"] >= 0 else ()
+    if creator == "2-Minute Tabletop" and r["member"] < 0 and pack:
+        # Only group files explicitly named for this product. The private
+        # gallery JPEG can still be browsed as the last rendition.
+        prefix = pack + " · Battle Map · "
+        if stem.startswith(prefix):
+            label = stem[len(prefix) :]
+            return (creator, pack), pack, label
     if creator == "Nic's Atlas" and folders:
         match = re.fullmatch(r"\d+\.\d+_(.+?)_(\[.+\])", stem)
         if match and folders[-1] in {"01_Gridless", "02_Gridded"}:
@@ -292,8 +299,14 @@ def describe(r):
 def order(r, label):
     flags = label.split(" · ")
     phase = next((int(s.split()[1]) for s in flags if re.fullmatch(r"Phase \d+", s)), 0)
+    area = 0
+    if r["who"] == "2-Minute Tabletop":
+        pixels = re.search(r"(\d+)×(\d+)$", label)
+        if pixels and not label.startswith("Web "):
+            area = int(pixels[1]) * int(pixels[2])
     return (
         r["ext"] not in RENDER,
+        -area,
         phase,
         min((TIME.index(t) for t in flags if t in TIME), default=1),
         "Grid" in flags,

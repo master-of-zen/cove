@@ -97,6 +97,10 @@ const assert = require("node:assert/strict"),
     await p.goto(host + "/#item/376855");
     await p.waitForSelector('main .publisher-download[href*="dungeon-pool"]');
     assert.match(await p.locator("main .grant").innerText(), /Ross McConnell/);
+    assert.equal(await p.locator("main .rendition").count(), 2);
+    assert.doesNotMatch(await p.locator("main").innerText(), /Web 800×555/);
+    await p.locator('main .rendition[aria-label*="PDF"]').click();
+    await p.waitForSelector('main .rendition[aria-label*="PDF"][aria-pressed=true]');
     assert.deepEqual(errors, []);
     console.log(
       "Public maps, deck variations, PDF sheets, adventures, publisher URLs and credited icon ZIP OK",

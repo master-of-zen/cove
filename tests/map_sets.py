@@ -63,6 +63,33 @@ def test_variations():
     assert not db.execute("select 1 from mapsets where id in (1,2)").fetchone()
 
 
+def test_master_downloads():
+    def variant(i, text, ext="png"):
+        return dict(
+            id=i,
+            name=f"Swamp · Battle Map · {text}.{ext}",
+            member=-1,
+            pack="Swamp",
+            who="2-Minute Tabletop",
+            ext=ext,
+            size=50000,
+        )
+
+    uploads = [
+        variant(1, "Day · 1540×1120"),
+        variant(2, "Night · 6600×4800"),
+        variant(3, "Colour · Print", "pdf"),
+        variant(4, "Day · 6600×4800"),
+        variant(5, "Web 800×555", "jpg"),
+        dict(variant(6, "Day · 1540×1120"), pack="Another swamp"),
+    ]
+    posts = list(map_sets.groups(uploads))
+    assert [row[0] for row in posts] == [4, 2, 1, 5, 3]
+    assert {row[2] for row in posts} == {"Swamp"}
+    assert posts[-1][3].endswith("PDF")
+
+
 if __name__ == "__main__":
+    test_master_downloads()
     test_variations()
     print("Map families, labels, ranks, repeat indexing and withdrawal OK")

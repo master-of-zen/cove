@@ -1,0 +1,90 @@
+from catalog import *
+import tempfile,struct,math,base64
+CACHE=B/'cache'
+def item(i):
+ r=c.execute("select i.*,f.path,f.hash,f.state,f.mtime,f.bytes from items i join files f on f.id=i.fid where i.id=? and f.state='live'",(i,)).fetchone()
+ if not r:raise FileNotFoundError()
+ return r
+def key(r):return r['hash']+'_'+str(r['member'])
+def atomic(p,fun):
+ fd,tmp=tempfile.mkstemp(dir=CACHE,suffix=p.suffix);os.close(fd);tmp=Path(tmp)
+ try:
+  fun(tmp)
+  if not tmp.stat().st_size:raise ValueError('No preview')
+  tmp.replace(p)
+ finally:tmp.unlink(missing_ok=True)
+def extract(r):
+ p=readfile(r)
+ j=r['member']
+ if j<0:return p
+ out=CACHE/(key(r)+'.'+r['ext'])
+ if out.is_file() and out.stat().st_size==r['size']:return out
+ if not allowed(r['name']) or r['size']>2**31 or shutil.disk_usage(B).free<5*1024**3:raise ValueError('Unavailable')
+ def copy(tmp):
+  with tmp.open('wb') as dst:
+   if p.suffix.lower()=='.zip':
+    with zipfile.ZipFile(p) as z:
+     m=z.infolist()[j]
+     if m.filename!=r['name'] or m.file_size!=r['size']:raise ValueError('Member changed')
+     with z.open(m) as src:shutil.copyfileobj(src,dst,256*1024)
+   else:
+    import libarchive
+    with libarchive.file_reader(str(p)) as a:
+     for i,m in enumerate(a):
+      if i!=j:continue
+      if not m.isfile or m.pathname!=r['name']:raise ValueError()
+      for b in m.get_blocks():
+       if dst.tell()+len(b)>r['size']:raise ValueError()
+       dst.write(b)
+      break
+   if dst.tell()!=r['size']:raise ValueError('Incomplete member')
+ atomic(out,copy);return out
+def isolated(p,args,timeout=32):
+ # Private network and mount namespaces. Only one input file is visible.
+ cmd=['bwrap','--die-with-parent','--unshare-all','--ro-bind','/usr','/usr','--symlink','usr/lib','/lib','--symlink','usr/lib','/lib64','--symlink','usr/bin','/bin','--dev','/dev','--proc','/proc','--tmpfs','/tmp','--ro-bind',str(B/'tess'),'/tess','--ro-bind',str(p),'/input','--chdir','/tmp','--clearenv','--setenv','PATH','/usr/bin','--setenv','HOME','/tmp','--setenv','LANG','C.UTF-8','--setenv','TESSDATA_PREFIX','/tess','--','prlimit','--as=1800000000','--cpu=30','--',*args]
+ return subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True,timeout=timeout).stdout
+def photo(r,p):
+ from PIL import Image,ImageOps
+ Image.MAX_IMAGE_PIXELS=125000000
+ if r['ext'] in video:
+  return Image.open(io.BytesIO(isolated(p,['ffmpeg','-threads','1','-i','/input','-frames:v','1','-vf','scale=720:-2','-f','image2pipe','-vcodec','png','-'])))
+ if r['ext'] in ['uvtt','dd2vtt']:
+  if r['size']>180000000:raise ValueError()
+  return Image.open(io.BytesIO(base64.b64decode(json.loads(p.read_bytes())['image'])))
+ if r['ext']=='svg':
+  return Image.open(io.BytesIO(isolated(p,['magick','-limit','memory','160MiB','svg:/input','-thumbnail','1200x1200','png:-'])))
+ return ImageOps.exif_transpose(Image.open(p))
+def make(r,kind,page=1):
+ p=extract(r);e=r['ext']
+ if kind=='file':return p
+ if kind=='media':
+  if e not in audio|video|{'pdf','glb','obj','stl','ply','txt','md','csv','gif','webp','png','jpg','jpeg'}:raise ValueError()
+  return p
+ out=CACHE/(key(r)+'_'+kind+str(page)+('.json' if kind in ('scene','wave') else '.webp'))
+ if out.is_file():return out
+ def generate(tmp):
+  from PIL import Image
+  if kind=='scene':
+   if e not in ('json','dd2vtt','uvtt','dungeondraft_map') or r['size']>180000000:raise ValueError()
+   v=json.loads(p.read_bytes());v={k:v[k] for k in ('id','name','title','version','description','resolution','grid','width','height','background','compatibility','packs') if k in v}
+   tmp.write_text(json.dumps(v));return
+  if kind=='wave' and e in audio:
+   raw=isolated(p,['ffmpeg','-threads','1','-i','/input','-ac','1','-ar','100','-t','7200','-f','s16le','-'])
+   vals=[abs(x[0]) for x in struct.iter_unpack('<h',raw)];peak=max(vals+[1]);step=max(1,len(vals)//180)
+   tmp.write_text(json.dumps([max(vals[i:i+step])/peak for i in range(0,len(vals),step)]));return
+  n=480 if kind=='thumb' else 2800
+  if e=='pdf':
+   a=str(max(1,page))
+   raster=isolated(p,['pdftoppm','-f',a,'-l',a,'-scale-to',str(n),'-singlefile','-jpeg','/input'])
+   im=Image.open(io.BytesIO(raster))
+  elif e in img|video|{'svg','dd2vtt','uvtt'}:im=photo(r,p)
+  elif e in archives:
+   first=c.execute("select id from items where fid=? and member>=0 and ext in ('jpg','webp','png','pdf') and size<20000000 order by member limit 1",(r['fid'],)).fetchone()
+   if not first:raise ValueError()
+   shutil.copyfile(make(item(first[0]),kind,page),tmp);return
+  else:raise ValueError()
+  im.thumbnail((n,n));im.save(tmp,'WEBP',quality=86,method=2)
+ atomic(out,generate);return out
+if __name__=='__main__':
+ kind,i,n=sys.argv[1:];r=item(int(i))
+ print(json.dumps(dict(path=str(make(r,kind,max(1,int(n)))),name=Path(r['name']).name)))

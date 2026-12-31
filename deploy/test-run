@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+install -m755 "$B/target/debug/cove-atlas" "$B/bin/new"
+mv "$B/bin/new" "$B/bin/cove-atlas"
+systemctl --user stop atlas-check.service || :
+systemd-run --user --unit=atlas-check --collect --working-directory="$PWD" -p LimitCORE=0 -p "StandardOutput=append:$B/logs/web" -p StandardError=inherit "$PWD/deploy/env" "$B/bin/cove-atlas"
+sleep 1
+"$B/venv/bin/python" tests/smoke.py

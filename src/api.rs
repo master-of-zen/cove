@@ -1,0 +1,326 @@
+use super::*;
+use rusqlite::params_from_iter;
+type Params = HashMap<String, String>;
+fn text<'a>(p: &'a Params, k: &str) -> &'a str {
+    p.get(k).map(String::as_str).unwrap_or_default()
+}
+fn num(p: &Params, k: &str) -> i64 {
+    text(p, k).parse::<i64>().unwrap_or_default().max(0)
+}
+fn list(c: &Connection, sql: &str, args: &[String]) -> anyhow::Result<Vec<V>> {
+    let mut stmt = c.prepare(sql)?;
+    let names: Vec<_> = stmt.column_names().iter().map(|n| n.to_string()).collect();
+    let mut out = Vec::new();
+    let mut rows = stmt.query(params_from_iter(args))?;
+    while let Some(r) = rows.next()? {
+        let mut v = json!({});
+        for (i, n) in names.iter().enumerate() {
+            use rusqlite::types::ValueRef::*;
+            v[n] = match r.get_ref(i)? {
+                Null => V::Null,
+                Integer(n) => n.into(),
+                Real(n) => n.into(),
+                Text(t) => {
+                    let s = String::from_utf8_lossy(t);
+                    if ["info", "edited", "attr", "history", "detail"].contains(&n.as_str()) {
+                        serde_json::from_str(&s).unwrap_or(V::Null)
+                    } else {
+                        json!(s)
+                    }
+                }
+                _ => V::Null,
+            };
+        }
+        out.push(v)
+    }
+    Ok(out)
+}
+fn search(c: &Connection, p: &Params) -> anyhow::Result<V> {
+    let mut args: Vec<String> = vec![];
+    let mut cond = vec!["f.state='live'".to_string()];
+    let q = text(p, "q").trim();
+    let limit = if num(p, "limit") == 0 {
+        42
+    } else {
+        num(p, "limit").min(120)
+    };
+    let offset = num(p, "offset").min(10000000);
+    if text(p, "scope") == "discover" {
+        let mut sql = String::from("1");
+        for w in q.split_whitespace().take(10) {
+            sql.push_str(" and lower(info) like ?");
+            args.push(format!("%{}%", w.to_lowercase()))
+        }
+        match text(p, "cost") {
+            "free" => sql.push_str(" and json_extract(info,'$.price')=0"),
+            "paid" => sql.push_str(" and json_extract(info,'$.price')>0"),
+            "unknown" => sql.push_str(" and json_extract(info,'$.price') is null"),
+            _ => {}
+        }
+        let cnt = "(select count(distinct s.fid) from sources s join files f on f.id=s.fid where s.offer=o.id and f.state='live')";
+        if let Some(op) = match text(p, "owned") {
+            "saved" => Some(">0"),
+            "missing" => Some("=0"),
+            _ => None,
+        } {
+            sql.push_str(&format!(" and {cnt}{op}"))
+        }
+        let total: i64 = c.query_row(
+            &format!("select count(*) from offers o where {sql}"),
+            params_from_iter(&args),
+            |r| r.get(0),
+        )?;
+        let rows = list(
+            c,
+            &format!(
+                "select info,{cnt} saved from offers o where {sql} order by saved desc,creator collate nocase limit {limit} offset {offset}"
+            ),
+            &args,
+        )?;
+        return Ok(json!({"total":total,"items":rows}));
+    }
+    let tokens = |s: &str| {
+        s.split(|v: char| !v.is_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .take(18)
+            .map(|t| format!("\"{t}\"*"))
+            .collect::<Vec<_>>()
+    };
+    let mut clause = tokens(q);
+    let any = tokens(text(p, "any"));
+    if !any.is_empty() {
+        clause.push(format!("({})", any.join(" OR ")))
+    }
+    let mut join = "items i join files f on f.id=i.fid".to_string();
+    if !clause.is_empty() {
+        join.push_str(" join search on search.rowid=i.id");
+        cond.push("search match ?".into());
+        args.push(clause.join(" AND "));
+    }
+    let neg = tokens(text(p, "exclude"));
+    if !neg.is_empty() {
+        cond.push("i.id not in(select rowid from search where search match ?)".into());
+        args.push(neg.join(" OR "))
+    }
+    for (k, col) in [
+        ("kind", "i.kind"),
+        ("ext", "i.ext"),
+        ("creator", "i.who"),
+        ("group", "i.grp"),
+        ("variant", "i.variant"),
+        ("offer", "i.offer"),
+        ("pack", "i.pack"),
+    ] {
+        if !text(p, k).is_empty() {
+            cond.push(format!("{col}=?"));
+            args.push(text(p, k).to_owned())
+        }
+    }
+    if num(p, "fid") > 0 {
+        cond.push(format!("i.fid={} and i.member>=0", num(p, "fid")))
+    }
+    if num(p, "originals") == 1 {
+        cond.push("i.member=-1".into())
+    }
+    if !text(p, "folder").is_empty() {
+        cond.push("instr(f.path,?)=1".into());
+        args.push(text(p, "folder").to_owned())
+    }
+    let ids: Vec<_> = text(p, "ids")
+        .split(',')
+        .filter_map(|n| n.parse::<u64>().ok())
+        .take(800)
+        .map(|v| v.to_string())
+        .collect();
+    let mut order = if text(p, "sort") == "name" {
+        "i.title collate nocase,i.id"
+    } else if text(p, "sort") == "size" {
+        "i.size desc"
+    } else {
+        "i.stamp desc,i.id"
+    }
+    .to_string();
+    if p.contains_key("ids") {
+        let keys = ids.join(",");
+        cond.push(format!("i.id in ({keys})"));
+        order = format!("instr(',{keys},',','||i.id||',')")
+    }
+    let group = match text(p, "mode") {
+        "equivalent" => " group by i.grp",
+        "variants" => " group by i.variant",
+        _ => "",
+    };
+    let from = format!("from {join} where {}{group}", cond.join(" and "));
+    let sql = if group.is_empty() {
+        format!("select count(*) {from}")
+    } else {
+        format!("select count(*) from (select 1 {from})")
+    };
+    let total: i64 = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
+    let columns = if group.is_empty() {
+        "1 as copies"
+    } else {
+        "count(*) as copies"
+    };
+    let rows = list(
+        c,
+        &format!(
+            "select i.id,i.title,i.name,i.kind,i.size,i.who,i.fid,i.member,i.ext,i.attr,i.edited,i.pack,i.grp,i.variant,i.offer,f.path,{columns} {from} order by {order} limit {limit} offset {offset}"
+        ),
+        &args,
+    )?;
+    Ok(json!({"items":rows,"total":total}))
+}
+fn query(c: &Connection, name: &str, p: &Params, admin: bool) -> anyhow::Result<V> {
+    match name {
+        "find" => search(c, p),
+        "catalog" => Ok(
+            json!({"kinds":list(c,"select kind,count(*) n from items i join files f on f.id=i.fid where f.state='live' group by kind order by n desc",&[])?,"offers":list(c,"select count(*) n,count(distinct creator) people from offers",&[])?,"files":list(c,"select count(*) n,sum(bytes) bytes from files where state='live'",&[])?,"taxonomy":setting(c,"taxonomy")?,"preferences":if admin{setting(c,"preferences")?}else{V::Null},"admin":admin}),
+        ),
+        "item" => {
+            let id = num(p, "id");
+            let mut r=list(c,&format!("select i.*,f.path,f.hash,f.issue from items i join files f on i.fid=f.id where f.state='live' and i.id={id}"),&[])?.pop().unwrap_or(V::Null);
+            if !r.is_null() {
+                r.as_object_mut().unwrap().remove("words");
+                r["offers"] = json!(list(
+                    c,
+                    &format!(
+                        "select distinct o.info from offers o join sources s on o.id=s.offer join items i on i.fid=s.fid where i.id={id}"
+                    ),
+                    &[]
+                )?);
+            }
+            Ok(r)
+        }
+        "folders" => Ok(json!(list(
+            c,
+            "select path,id from files where state='live' order by path",
+            &[]
+        )?)),
+        "collections" => Ok(json!(list(
+            c,
+            "select pack,who,count(*) n from items i join files f on f.id=i.fid where f.state='live' group by who,pack order by pack",
+            &[]
+        )?)),
+        "manage" if admin => Ok(
+            json!({"jobs":list(c,"select * from jobs order by ts desc limit 50",&[])?,"trash":list(c,"select id,path,bytes from files where state='trash'",&[])?,"issues":list(c,"select path,issue,state from files where issue!='' or state='missing' limit 50",&[])?,"journal":list(c,"select * from journal order by id desc limit 50",&[])?,"config":setting(c,"config")?,"decisions":setting(c,"decisions")?}),
+        ),
+        _ => anyhow::bail!("Unknown action"),
+    }
+}
+fn setting(c: &Connection, k: &str) -> anyhow::Result<V> {
+    let s: Option<String> = c
+        .query_row("select v from settings where k=?", [k], |r| r.get(0))
+        .optional()?;
+    Ok(serde_json::from_str(s.as_deref().unwrap_or("null"))?)
+}
+async fn read(
+    axum::Extension(admin): axum::Extension<bool>,
+    Path(name): Path<String>,
+    Query(q): Query<Params>,
+) -> Reply {
+    if name == "manage" && !admin {
+        return Err(DENY);
+    }
+    let v = tokio::task::spawn_blocking(move || query(&db()?, &name, &q, admin))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    ok(v)
+}
+pub async fn worker(name: &str, args: &[String], input: Option<Vec<u8>>) -> Result<Vec<u8>, ErrR> {
+    use tokio::io::AsyncWriteExt;
+    let mut cmd = tokio::process::Command::new(base().join("venv/bin/python"));
+    cmd.arg("-B")
+        .arg(format!("worker/{name}.py"))
+        .args(args)
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(err)?;
+    if let Some(data) = input {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&data)
+            .await
+            .map_err(err)?
+    }
+    let o = tokio::time::timeout(Duration::from_secs(110), child.wait_with_output())
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    if !o.status.success() {
+        return Err(GONE);
+    }
+    Ok(o.stdout)
+}
+async fn asset(
+    State(a): State<App>,
+    Path((kind, id)): Path<(String, i64)>,
+    Query(p): Query<Params>,
+    r: Request,
+) -> Reply {
+    if !matches!(
+        kind.as_str(),
+        "file" | "thumb" | "preview" | "media" | "page" | "scene" | "wave"
+    ) {
+        return Err(BAD);
+    }
+    let _permit = a.work.acquire().await.map_err(err)?;
+    let data = worker(
+        "media",
+        &[
+            kind.clone(),
+            id.to_string(),
+            num(&p, "page").min(20000).to_string(),
+        ],
+        None,
+    )
+    .await?;
+    let value: V = serde_json::from_slice(&data).map_err(err)?;
+    let file = PathBuf::from(value["path"].as_str().ok_or(GONE)?);
+    if !file.starts_with(base().parent().unwrap()) || file.canonicalize().map_err(err)? != file {
+        return Err(GONE);
+    }
+    let mut out = serve(file, r, kind == "file").await?;
+    if kind == "file" {
+        let name = value["name"].as_str().unwrap_or("download");
+        let enc = name
+            .bytes()
+            .map(|b| format!("%{b:02X}"))
+            .collect::<String>();
+        out.headers_mut().insert(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename*=UTF-8''{enc}")
+                .parse()
+                .map_err(err)?,
+        );
+    }
+    Ok(out)
+}
+async fn picture(Path(name): Path<String>, r: Request) -> Reply {
+    if name.len() != 20
+        || !name.ends_with(".png")
+        || !name.as_bytes()[..16].iter().all(u8::is_ascii_hexdigit)
+    {
+        return Err(GONE);
+    }
+    serve(
+        base()
+            .parent()
+            .unwrap()
+            .join("TTRPG/Wayfinder/previews")
+            .join(name),
+        r,
+        false,
+    )
+    .await
+}
+pub fn routes() -> Router<App> {
+    Router::new()
+        .route("/read/{name}", get(read))
+        .route("/asset/{kind}/{id}", get(asset))
+        .route("/picture/{name}", get(picture))
+}

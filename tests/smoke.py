@@ -14,3 +14,14 @@ if __name__=='__main__':
  assert v.post(url+'admin/password',json={}).status_code==403
  assert v.post(url+'logout').ok and v.get(url+'status').status_code==401
  print('Authentication and revocation OK')
+ v=login('viewer')
+ for path in ('catalog','find?q=accounting','find?scope=discover&q=castle','item?id=1'):
+  r=v.get(url+'read/'+path);assert r.ok,r
+ d=v.get(url+'read/item?id=1').json()
+ assert d['offers'] and d['member']==-1
+ for name in ['thumb','file']:
+  link=url+'asset/'+name+'/1'
+  assert requests.get(link).status_code==401
+  r=v.get(link);assert r.ok,r
+  if name=='file':assert hashlib.sha256(r.content).hexdigest()==d['hash']
+ print('Real offer + map + checksum OK')

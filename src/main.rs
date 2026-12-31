@@ -1,3 +1,4 @@
+mod api;
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
     password_hash::{SaltString, rand_core::OsRng},
@@ -226,6 +227,7 @@ async fn main() -> anyhow::Result<()> {
         work: Arc::new(tokio::sync::Semaphore::new(4)),
     };
     let api = Router::new()
+        .merge(api::routes())
         .route("/logout", post(status))
         .route("/admin/password", post(rotate))
         .route("/status", get(status))
